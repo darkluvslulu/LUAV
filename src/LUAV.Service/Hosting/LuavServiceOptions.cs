@@ -1,0 +1,55 @@
+using Microsoft.Extensions.Options;
+
+namespace LUAV.Service.Hosting;
+
+/// <summary>Service configuration, bound from the <c>Luav</c> section and validated at start.</summary>
+public sealed class LuavServiceOptions
+{
+    /// <summary>Configuration section name.</summary>
+    public const string Section = "Luav";
+
+    /// <summary>Directory for the database and logs. Environment variables are expanded.</summary>
+    public string DataDirectory { get; set; } = @"%ProgramData%\LUAV";
+
+    /// <summary>Seconds between health evaluations.</summary>
+    public int HealthIntervalSeconds { get; set; } = 30;
+
+    /// <summary>Days of health history to keep.</summary>
+    public int HealthRetentionDays { get; set; } = 30;
+
+    /// <summary>Silence after which the process sensor is reported Stale.</summary>
+    public int ProcessSensorStaleSeconds { get; set; } = 120;
+
+    /// <summary>Expanded, absolute data directory.</summary>
+    public string ResolvedDataDirectory => Path.GetFullPath(Environment.ExpandEnvironmentVariables(DataDirectory));
+}
+
+/// <summary>Validates <see cref="LuavServiceOptions"/>; invalid configuration stops the service at start.</summary>
+internal sealed class LuavServiceOptionsValidator : IValidateOptions<LuavServiceOptions>
+{
+    public ValidateOptionsResult Validate(string? name, LuavServiceOptions options)
+    {
+        var failures = new List<string>();
+        if (string.IsNullOrWhiteSpace(options.DataDirectory) || !Path.IsPathFullyQualified(Environment.ExpandEnvironmentVariables(options.DataDirectory)))
+        {
+            failures.Add("Luav:DataDirectory must be an absolute path.");
+        }
+
+        if (options.HealthIntervalSeconds is < 5 or > 3600)
+        {
+            failures.Add("Luav:HealthIntervalSeconds must be 5..3600.");
+        }
+
+        if (options.HealthRetentionDays is < 1 or > 365)
+        {
+            failures.Add("Luav:HealthRetentionDays must be 1..365.");
+        }
+
+        if (options.ProcessSensorStaleSeconds is < 10 or > 86400)
+        {
+            failures.Add("Luav:ProcessSensorStaleSeconds must be 10..86400.");
+        }
+
+        return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
+}

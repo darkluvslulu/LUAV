@@ -4,6 +4,6 @@
     <ProjectReference Include="..\LUAV.Sensor.Contracts\LUAV.Sensor.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="LUAV.Tests" />
+    <InternalsVisibleTo Include="LUAV.Tests.Unit" />
   </ItemGroup>
 </Project>

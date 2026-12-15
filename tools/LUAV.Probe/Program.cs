@@ -1,10 +1,11 @@
 // Developer probe: streams real process events from the ETW source and prints sensor health.
 // Usage (elevated for real events): dotnet run --project tools/LUAV.Probe -- [seconds]
 using System.Globalization;
+
 using LUAV.Core.Lineage;
 using LUAV.Domain.Telemetry;
 using LUAV.Sensor.Providers.Etw;
-using LUAV.Sensor.Providers.Paths;
+using LUAV.Windows.Paths;
 
 var seconds = args.Length > 0 ? int.Parse(args[0], CultureInfo.InvariantCulture) : 15;
 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));

@@ -1,0 +1,15 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LUAV.Desktop.ViewModels"
+             xmlns:v="using:LUAV.Desktop.Views"
+             x:Class="LUAV.Desktop.App"
+             RequestedThemeVariant="Dark">
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://LUAV.Desktop/Styles/Matter.axaml" />
+  </Application.Styles>
+  <Application.DataTemplates>
+    <DataTemplate DataType="vm:OverviewViewModel"><v:OverviewView /></DataTemplate>
+    <DataTemplate DataType="vm:PlannedSectionViewModel"><v:PlannedSectionView /></DataTemplate>
+  </Application.DataTemplates>
+</Application>

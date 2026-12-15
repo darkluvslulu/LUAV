@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\LUAV.Domain\LUAV.Domain.csproj" />
+  </ItemGroup>
+</Project>

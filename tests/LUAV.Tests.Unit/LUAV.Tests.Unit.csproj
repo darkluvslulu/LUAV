@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Test naming uses underscores; tests may use ConfigureAwait-free awaits. -->
+    <NoWarn>$(NoWarn);CA1707;CA2007;CA1515</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\LUAV.Detection\LUAV.Detection.csproj" />
+    <ProjectReference Include="..\..\src\LUAV.Storage\LUAV.Storage.csproj" />
+    <ProjectReference Include="..\..\src\LUAV.Contracts\LUAV.Contracts.csproj" />
+    <ProjectReference Include="..\..\tools\LUAV.Foundry\LUAV.Foundry.csproj" />
+  </ItemGroup>
+</Project>

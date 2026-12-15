@@ -19,3 +19,4 @@ Copy [ADR-TEMPLATE.md](ADR-TEMPLATE.md) for a new record. Superseded records are
 | [0011](ADR-0011-persistence.md) | Persistence | Accepted (design) |
 | [0012](ADR-0012-testing-strategy.md) | Testing and validation strategy | Accepted |
 | [0013](ADR-0013-kernel-development-policy.md) | Kernel development policy | Accepted |
+| [0014](ADR-0014-m2-foundation-choices.md) | M2 foundation choices (results, persistence interfaces, logging, tests, Foundry) | Accepted |

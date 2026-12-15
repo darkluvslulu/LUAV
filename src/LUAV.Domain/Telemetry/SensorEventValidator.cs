@@ -1,0 +1,77 @@
+using LUAV.Domain.Results;
+
+namespace LUAV.Domain.Telemetry;
+
+/// <summary>
+/// Pipeline stage 3 (validation): rejects malformed events rather than repairing them.
+/// Pure; the caller supplies the current time.
+/// </summary>
+public static class SensorEventValidator
+{
+    /// <summary>Maximum tolerated clock skew of <see cref="SensorEvent.Timestamp"/> into the future.</summary>
+    public static readonly TimeSpan MaxFutureSkew = TimeSpan.FromMinutes(5);
+
+    /// <summary>Maximum path length accepted in events.</summary>
+    public const int MaxPathLength = 32_767;
+
+    /// <summary>Validates <paramref name="e"/>.</summary>
+    public static Result Validate(SensorEvent e, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        if (e.EventId == Guid.Empty)
+        {
+            return Error.Validation("event.id.empty", "EventId is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(e.SourceId))
+        {
+            return Error.Validation("event.source.empty", "SourceId is required.");
+        }
+
+        if (e.Sequence < 1)
+        {
+            return Error.Validation("event.sequence.invalid", "Sequence must start at 1.");
+        }
+
+        if (!Enum.IsDefined(e.Action))
+        {
+            return Error.Validation("event.action.unknown", "Action is not in the closed vocabulary.");
+        }
+
+        var expectedKind = EventActions.KindOf(e.Action);
+        var actualKind = e switch
+        {
+            ProcessEvent => SensorEventKind.Process,
+            FileEvent => SensorEventKind.File,
+            RegistryEvent => SensorEventKind.Registry,
+            NetworkEvent => SensorEventKind.Network,
+            _ => (SensorEventKind?)null,
+        };
+
+        if (actualKind != expectedKind)
+        {
+            return Error.Validation("event.kind.mismatch", $"Action {e.Action} does not belong to {e.GetType().Name}.");
+        }
+
+        if (e.Timestamp > now + MaxFutureSkew)
+        {
+            return Error.Validation("event.timestamp.future", "Timestamp is too far in the future.");
+        }
+
+        if (e.Process is { ProcessId: < 0 })
+        {
+            return Error.Validation("event.process.invalid", "Process id cannot be negative.");
+        }
+
+        return e switch
+        {
+            ProcessEvent { Process: null } => Error.Validation("event.process.missing", "Process events require the subject process."),
+            ProcessEvent { ImagePath.Length: > MaxPathLength } => Error.Validation("event.path.too_long", "Image path too long."),
+            FileEvent f when string.IsNullOrWhiteSpace(f.Path) || f.Path.Length > MaxPathLength => Error.Validation("event.path.invalid", "File path is empty or too long."),
+            FileEvent { Action: EventAction.FileRename, NewPath: null } => Error.Validation("event.rename.no_target", "Rename requires NewPath."),
+            RegistryEvent r when string.IsNullOrWhiteSpace(r.KeyPath) => Error.Validation("event.registry.key_empty", "Registry key path is required."),
+            _ => Result.Success(),
+        };
+    }
+}

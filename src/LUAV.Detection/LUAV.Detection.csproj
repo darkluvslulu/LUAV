@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\LUAV.Core\LUAV.Core.csproj" />
+  </ItemGroup>
+</Project>

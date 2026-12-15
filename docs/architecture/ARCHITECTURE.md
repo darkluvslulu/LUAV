@@ -1,6 +1,6 @@
 # LUAV Architecture (authoritative)
 
-- Status: Accepted (M1), 2026-12-15. Supersedes `INITIAL_ARCHITECTURE.md` (kept as the M0 snapshot).
+- Status: Accepted (M1), component states updated M2, 2026-12-15. Supersedes `INITIAL_ARCHITECTURE.md` (kept as the M0 snapshot).
 - Tags: **[Exists]** implemented and tested · **[Contract]** interface defined, no implementation ·
   **[Planned]** design only.
 
@@ -19,19 +19,19 @@
 ```mermaid
 flowchart TB
   subgraph Presentation["Presentation (user, unprivileged)"]
-    Desktop["LUAV.Desktop<br/>Avalonia · MVVM [Planned]"]
+    Desktop["LUAV.Desktop<br/>Avalonia · MVVM [Exists: shell]"]
   end
   subgraph Boundary["Boundary"]
-    Contracts["LUAV.Contracts<br/>IPC DTOs [Planned]"]
+    Contracts["LUAV.Contracts<br/>IPC message format [Exists]; transport [Planned M3]"]
   end
   subgraph Privileged["Privileged host (LocalSystem service)"]
-    Service["LUAV.Service<br/>composition root [Planned]"]
+    Service["LUAV.Service<br/>host, DI, logging [Exists]; IPC [Planned M3]"]
     Providers["LUAV.Sensor.Providers<br/>ETW, EventLog [Exists: process]"]
-    Windows["LUAV.Windows<br/>P/Invoke, ACLs [Planned]"]
-    Storage["LUAV.Storage<br/>SQLite [Planned]"]
+    Windows["LUAV.Windows<br/>path conversion, privileges [Exists]"]
+    Storage["LUAV.Storage<br/>SQLite, migrations, audit chain [Exists]"]
   end
   subgraph Engine["Engine (platform-neutral, no I/O dependencies)"]
-    Detection["LUAV.Detection [Planned]"]
+    Detection["LUAV.Detection<br/>hashing, EICAR [Exists]"]
     Intelligence["LUAV.Intelligence [Planned]"]
     Core["LUAV.Core<br/>health, lineage [Exists]"]
     SensorContracts["LUAV.Sensor.Contracts [Exists]"]

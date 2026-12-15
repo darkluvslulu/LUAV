@@ -1,32 +1,35 @@
 # LUAV Implementation Roadmap
 
-- Status: Accepted (M1), 2026-12-15. Supersedes the M0 draft.
-- Every milestone ends with: build (warnings as errors), all tests, analysers, dependency audit, updated
-  docs/ADRs, and a report listing what was **verified** vs **not verified**. Acceptance criteria are
-  evidence; a criterion that could not be checked is reported as open, not met.
+- Status: Accepted (M1), updated M2, 2026-12-15.
+- Every milestone ends with: build (warnings as errors), all tests, analysers, formatting, dependency
+  audit (`dotnet run --project tools/LUAV.Foundry -- verify`), updated docs/ADRs, and a report listing what
+  was **verified** vs **not verified**. A criterion that could not be checked is reported as open, not met.
+- **Renumbering note (M2):** the project owner's M2 instruction ("Solution foundation and engineering
+  infrastructure") replaced the previously planned "M2 Verification baseline". Its unfinished items moved
+  into M3 (live ETW, supply chain) and M3b (measurement). Later milestone numbers are unchanged.
 
 ```mermaid
 flowchart LR
-  M0[M0 Discovery ✔] --> M1[M1 Architecture ✔]
-  M1 --> M2[M2 Verification baseline]
-  M2 --> M3[M3 Service + IPC + Storage]
+  M0[M0 Discovery ✔] --> M1[M1 Architecture ✔] --> M2[M2 Foundation ✔]
+  M2 --> M3[M3 Service IPC + verification]
+  M3 --> M3b[M3b Measurement]
   M3 --> M4[M4 Static detection]
-  M3 --> M5[M5 Desktop UI]
+  M3 --> M5[M5 Desktop UI over IPC]
   M4 --> M6[M6 Pipeline + behaviour]
   M6 --> M7[M7 Quarantine + response]
   M6 --> M8[M8 Ransomware]
-  M3 --> M9[M9 Foundry]
+  M3 --> M9[M9 Foundry runtime checks]
 ```
 
 ## Prerequisites (outside the code)
 
 | ID | Prerequisite | Needed by | Owner |
 |---|---|---|---|
-| P1 | Elevated run of `tools/LUAV.Probe` on the dev host (or a VM) to verify live ETW | M2 | Project owner |
-| P2 | Disposable Windows 11 VM (Hyper-V) with snapshot, for admin/integration/security tests | M2+ | Project owner |
+| P1 | Elevated run of `tools/LUAV.Probe` (or the service) to verify live ETW | M3 | Project owner |
+| P2 | Disposable Windows 11 VM (Hyper-V) with snapshot, for admin/integration/security tests | M3+ | Project owner |
 | P3 | Decision: keep detection rules/thresholds public or in a private repo (risk R23) | M4/M6 | Project owner |
 | P4 | Code-signing route (Artifact Signing / certificate) and budget (risk R11) | M3 (client verification), release | Project owner |
-| P5 | Elevated CI runner or VM runner for `RequiresAdmin` tests | M2/M3 | Project owner |
+| P5 | Elevated CI runner or VM runner for `RequiresAdmin` tests | M3 | Project owner |
 
 ## Completed
 
@@ -34,34 +37,27 @@ flowchart LR
 Environment and repo audit, initial architecture, risk register, ADR structure.
 
 ### M1 — Architecture and threat model ✔ (2026-12-15)
-Authoritative architecture, dependency map with enforced architecture tests, sensor contracts v1
-implemented (typed events, identity, sequence, capability, loss), pipeline/service/IPC design,
-attack-technique threat model, ADRs 0005–0013.
-**Not verified:** live ETW delivery (P1).
+Authoritative architecture, dependency map with enforced architecture tests, sensor contracts v1,
+pipeline/service/IPC design, attack-technique threat model, ADRs 0005–0013.
+
+### M2 — Solution foundation ✔ (2026-12-15)
+Projects: Contracts, Detection, Storage, Windows, Service, Desktop, tools/LUAV.Foundry; tests split into
+Unit and Windows (xUnit v3 / Microsoft Testing Platform). Result/error model, validated domain entities,
+health aggregation, sensor registry with honest unavailable descriptors, SQLite storage with migrations,
+integrity check and hash-chained audit log, service host (DI, Serilog, validated options), Avalonia shell,
+Foundry quality gates used by CI. ADR-0014.
+**Not verified:** live ETW delivery (P1); service installed as a Windows service (only run as a console host).
 
 ## Planned
 
-### M2 — Verification baseline
-Scope: prove what exists works and is measurable; tighten supply chain.
-- Live ETW verification (needs P1), recorded in an ADR-0002 amendment.
-- Split tests: `LUAV.Tests.Unit` (net10.0) and `LUAV.Tests.Windows` (`RequiresAdmin` trait); xUnit v3.
-- NuGet lock files + locked restore in CI; Actions pinned by SHA; Dependabot (nuget, github-actions).
-- `bench/LUAV.Benchmarks` (BenchmarkDotNet): normaliser, lineage tracker, health monitor.
-- Stress harness: N process starts/s in VM; measure drops, ETW loss, backlog.
-- Native AOT feasibility check for the probe (TraceEvent compatibility).
-
-**Acceptance criteria**
-1. Elevated probe shows ≥1 real `ProcessStart` with resolved `C:\` path and lineage, `Health: Healthy` — or an ADR records why not.
-2. CI restore uses lock files; all Actions pinned to commit SHAs; Dependabot config present.
-3. Unit tests run on hosted CI; Windows tests are skipped there **with a visible reason**.
-4. Benchmark results committed (throughput, allocations) for the three components.
-5. Stress test result recorded: events/s at which drops or ETW loss begin.
-
-### M3 — Service, IPC and storage
-- `LUAV.Service`, `LUAV.Contracts`, `LUAV.Windows`, `LUAV.Storage` per DEPENDENCY_MAP.
+### M3 — Service IPC, installation and verification
+- Live ETW verification (P1), recorded in an ADR-0002 amendment.
+- Install/uninstall as a Windows service with hardened service DACL and `%ProgramData%\LUAV` ACLs.
 - Named-pipe server per SERVICE_AND_IPC.md: DACL, client token authentication, allow-listed commands
-  (`GetStatus`, `GetSensorHealth` only at first), audit log with hash chain.
-- Event store with size cap; sensor health exposed over IPC.
+  (`GetHealth`, `GetSensors` first), audit of denials; desktop client shows real health.
+- Supply chain: NuGet lock files + locked restore; Actions pinned by SHA; Dependabot.
+- `RequiresAdmin` test category, skipped with a visible reason when not elevated.
+
 
 **Acceptance criteria**
 1. Service installs, starts, stops via `sc`; runs sensors; survives sensor failure (reports Faulted).
@@ -71,7 +67,16 @@ Scope: prove what exists works and is measurable; tighten supply chain.
 4. Pipe-squatting test: client refuses a server that is not the LUAV service.
 5. Idle service CPU and private bytes measured and recorded (no target enforced yet).
 6. Security review notes for T1, T2, T6, T11 recorded.
+7. Elevated run shows ≥1 real `ProcessStart` with resolved `C:\` path and lineage, sensor Healthy — or an ADR records why not.
+8. CI restore uses lock files; all Actions pinned to commit SHAs; Dependabot config present.
 
+### M3b — Measurement before features
+- `bench/LUAV.Benchmarks` (BenchmarkDotNet): normaliser, lineage tracker, health monitor, event validator.
+- Stress harness in VM: N process starts/s; record where drops or ETW loss begin.
+- Idle CPU / private bytes / disk I/O of the service sampled over 1 h; recorded as the baseline.
+- Code coverage on Microsoft Testing Platform re-established.
+
+**Acceptance criteria:** benchmark and resource baselines committed; no performance claim without them.
 ### M4 — Static detection v1
 - SHA-256, Authenticode/catalog verification, PE parsing (bounded), EICAR, YARA-X spike → integration
   (ADR required), on-demand scan command (Operate role), parser limits, fuzzing.

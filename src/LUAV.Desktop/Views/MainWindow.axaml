@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:LUAV.Desktop.ViewModels"
+        x:Class="LUAV.Desktop.Views.MainWindow"
+        x:DataType="vm:ShellViewModel"
+        Title="LUAV"
+        Width="1180" Height="760" MinWidth="900" MinHeight="600"
+        Background="{StaticResource BackgroundBrush}"
+        TransparencyLevelHint="Mica, None">
+  <Grid ColumnDefinitions="248,*">
+    <!-- Sidebar -->
+    <Border Grid.Column="0" Background="#0E0E11" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,0,1,0">
+      <DockPanel Margin="18,26,18,18">
+        <StackPanel DockPanel.Dock="Top" Margin="8,0,0,26" Spacing="4">
+          <TextBlock Text="LUAV" FontSize="22" FontWeight="Bold" LetterSpacing="2" Foreground="{StaticResource AccentBrush}" />
+          <TextBlock Classes="muted" FontSize="11" Text="Lightweight by design. Relentless by nature." />
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="8,16,0,0" Spacing="2">
+          <TextBlock Classes="eyebrow" Text="{Binding Build.Channel}" />
+          <TextBlock Classes="muted" FontSize="11" Text="{Binding Build.Version, StringFormat='Version {0}'}" />
+        </StackPanel>
+        <ListBox Classes="nav" ItemsSource="{Binding Sections}" SelectedItem="{Binding Selected}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:NavItem">
+              <Grid ColumnDefinitions="26,*,Auto">
+                <TextBlock Grid.Column="0" Text="{Binding Glyph}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="navTitle" Text="{Binding Title}" FontSize="13.5" VerticalAlignment="Center" />
+                <Ellipse Grid.Column="2" Width="5" Height="5" Fill="{StaticResource TextSecondaryBrush}" Opacity="0.6"
+                         IsVisible="{Binding IsPlanned}" ToolTip.Tip="Not implemented" VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <!-- Content -->
+    <ScrollViewer Grid.Column="1">
+      <ContentControl Margin="44,36,44,36" MaxWidth="980" HorizontalAlignment="Left" Content="{Binding Selected.Page}" />
+    </ScrollViewer>
+  </Grid>
+</Window>

@@ -1,9 +1,11 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+
 using LUAV.Core.Sensors;
 using LUAV.Domain.Telemetry;
 using LUAV.Sensor.Contracts;
-using LUAV.Sensor.Providers.Paths;
+using LUAV.Windows.Paths;
+
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Session;
 
@@ -53,7 +55,7 @@ public sealed class EtwProcessEventSource : IEventSource
         _capacity = capacity;
         _paths = paths;
         _time = time ?? TimeProvider.System;
-        _isElevated = isElevated ?? (() => TraceEventSession.IsElevated() == true);
+        _isElevated = isElevated ?? LUAV.Windows.Security.ProcessPrivileges.IsElevated;
         _health = new SensorHealthMonitor(Id, staleAfter ?? TimeSpan.FromMinutes(2), _time);
     }
 

@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LUAV.Desktop.ViewModels"
+             x:Class="LUAV.Desktop.Views.OverviewView"
+             x:DataType="vm:OverviewViewModel">
+  <StackPanel Spacing="22">
+    <StackPanel Spacing="6">
+      <TextBlock Classes="eyebrow" Text="OVERVIEW" />
+      <TextBlock Classes="h1" Text="Security status" />
+    </StackPanel>
+
+    <!-- Protection: honest, not a green tick -->
+    <Border Classes="card">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+          <GradientStop Color="#1A1622" Offset="0" />
+          <GradientStop Color="#141417" Offset="0.6" />
+        </LinearGradientBrush>
+      </Border.Background>
+      <Grid ColumnDefinitions="Auto,*" >
+        <Border Width="52" Height="52" CornerRadius="26" Background="{StaticResource AccentDimBrush}" VerticalAlignment="Top">
+          <TextBlock Text="!" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource WarnBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <StackPanel Grid.Column="1" Margin="18,0,0,0" Spacing="8">
+          <TextBlock Classes="h1" FontSize="22" Text="{Binding ProtectionHeadline}" />
+          <TextBlock Classes="muted" Text="{Binding ProtectionDetail}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Classes="card">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="h2" Text="{Binding ConnectionTitle}" />
+          <Border Grid.Column="1" Classes="pill"><TextBlock Text="{Binding ConnectionState}" /></Border>
+        </Grid>
+        <TextBlock Classes="muted" Text="{Binding ConnectionDetail}" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card">
+      <StackPanel Spacing="14">
+        <TextBlock Classes="h2" Text="Capabilities in this build" />
+        <ItemsControl ItemsSource="{Binding Capabilities}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CapabilityRow">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding Name}" FontSize="13.5" />
+                  <TextBlock Classes="muted" FontSize="12" Text="{Binding Note}" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="muted" FontSize="12" Text="{Binding State}" VerticalAlignment="Top" Margin="16,0,0,0" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

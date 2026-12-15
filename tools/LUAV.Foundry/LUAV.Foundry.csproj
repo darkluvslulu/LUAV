@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <!-- Foundry observes LUAV through processes and files only: no project references (DEPENDENCY_MAP.md). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="LUAV.Tests.Unit" />
+  </ItemGroup>
+</Project>

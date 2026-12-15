@@ -1,0 +1,87 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- MATTER design language: matte black, restrained light, lavender accent #C8A9F4. -->
+  <Styles.Resources>
+    <Color x:Key="MatterBackground">#0A0A0C</Color>
+    <Color x:Key="MatterSurface">#141417</Color>
+    <Color x:Key="MatterSurfaceRaised">#1B1B1F</Color>
+    <Color x:Key="MatterStroke">#26262B</Color>
+    <Color x:Key="MatterText">#F2F1F5</Color>
+    <Color x:Key="MatterTextSecondary">#8F8E98</Color>
+    <Color x:Key="MatterAccent">#C8A9F4</Color>
+    <Color x:Key="MatterAccentDim">#2A2236</Color>
+    <Color x:Key="MatterWarn">#E8C27A</Color>
+    <SolidColorBrush x:Key="BackgroundBrush" Color="{StaticResource MatterBackground}" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource MatterSurface}" />
+    <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="{StaticResource MatterSurfaceRaised}" />
+    <SolidColorBrush x:Key="StrokeBrush" Color="{StaticResource MatterStroke}" />
+    <SolidColorBrush x:Key="TextBrush" Color="{StaticResource MatterText}" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource MatterTextSecondary}" />
+    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource MatterAccent}" />
+    <SolidColorBrush x:Key="AccentDimBrush" Color="{StaticResource MatterAccentDim}" />
+    <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource MatterWarn}" />
+    <Color x:Key="SystemAccentColor">#C8A9F4</Color>
+  </Styles.Resources>
+
+  <Style Selector="TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.h1">
+    <Setter Property="FontSize" Value="28" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="-0.4" />
+  </Style>
+  <Style Selector="TextBlock.h2">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="LineHeight" Value="20" />
+  </Style>
+  <Style Selector="TextBlock.eyebrow">
+    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="1.2" />
+  </Style>
+
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource StrokeBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Padding" Value="22" />
+  </Style>
+  <Style Selector="Border.pill">
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="Background" Value="{StaticResource AccentDimBrush}" />
+  </Style>
+  <Style Selector="Border.pill > TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+
+  <!-- Navigation -->
+  <Style Selector="ListBox.nav">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem">
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="12,9" />
+    <Setter Property="Margin" Value="0,1" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource SurfaceRaisedBrush}" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentDimBrush}" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem:selected TextBlock.navTitle">
+    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+  </Style>
+</Styles>

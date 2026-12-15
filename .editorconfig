@@ -387,3 +387,10 @@ dotnet_naming_style.s_camelcase.required_suffix =
 dotnet_naming_style.s_camelcase.word_separator = 
 dotnet_naming_style.s_camelcase.capitalization = camel_case
 
+
+# ---- LUAV analyser decisions ----
+[*.cs]
+# CA1716: reserved-keyword clash only affects VB consumers; LUAV is C#-only (ADR-0005).
+dotnet_diagnostic.CA1716.severity = none
+# CA1000: static factories on Result<T> are the intended API (Result<T>.Success/Failure).
+dotnet_diagnostic.CA1000.severity = none
