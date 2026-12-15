@@ -15,6 +15,11 @@
     <NuGetAuditMode>all</NuGetAuditMode>
     <NuGetAuditLevel>low</NuGetAuditLevel>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Licensing: AGPL-3.0-only (see LICENSE); a commercial licence is also available from the copyright holder. -->
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 darkluvslulu</Copyright>
+    <Company>LUAV</Company>
+    <Product>LUAV</Product>
     <!-- Supply chain: every project records exact resolved versions (packages.lock.json); CI restores in locked
          mode, so a changed transitive dependency fails the build instead of arriving silently. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

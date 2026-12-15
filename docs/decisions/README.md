@@ -23,3 +23,4 @@ Copy [ADR-TEMPLATE.md](ADR-TEMPLATE.md) for a new record. Superseded records are
 | [0015](ADR-0015-foundry-verification-cycle.md) | Foundry verification cycle (change detection, runtime health, last known-good) | Accepted |
 | [0016](ADR-0016-standard-etw-process-telemetry.md) | Standard ETW process telemetry: identity, enrichment, health, flush, restricted capabilities | Accepted |
 | [0017](ADR-0017-service-ipc-install-supply-chain.md) | Control pipe transport, service installation, supply-chain locking | Accepted |
+| [0018](ADR-0018-licensing.md) | Licensing: AGPL-3.0-only with commercial dual licence, CLA, trademark policy | Accepted |

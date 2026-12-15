@@ -388,6 +388,20 @@ Changes should be submitted through pull requests.
 
 The `main` branch is protected. Development should take place on feature branches, with changes reviewed before merging.
 
+Contributions are accepted only under a Contributor License Agreement. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+## License
+
+LUAV is free and open-source software, licensed under the **GNU Affero General Public License v3.0 only** (AGPL-3.0-only). See [LICENSE](LICENSE).
+
+You may use, study, modify and share LUAV. If you distribute it, or let others use a modified version over a network, you must make the complete corresponding source available under the same licence.
+
+**Commercial licensing.** If the AGPL does not suit your use, for example to include LUAV in a closed-source product or service, a separate commercial licence is available from the copyright holder. Open an issue on this repository to get in touch.
+
+**Name and logo.** The licence covers the code, not the brand. Forks are welcome but must not be called LUAV or use its logo. See [TRADEMARK.md](TRADEMARK.md).
+
 ---
 
 ## Responsible development
