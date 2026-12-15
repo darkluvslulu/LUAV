@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LUAV.Core/LUAV.Core.csproj" />
+    <Project Path="src/LUAV.Domain/LUAV.Domain.csproj" />
+    <Project Path="src/LUAV.Sensor.Contracts/LUAV.Sensor.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LUAV.Tests/LUAV.Tests.csproj" />
+  </Folder>
+</Solution>

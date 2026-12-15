@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore LUAV.slnx
+      - name: Build (warnings as errors, analysers on)
+        run: dotnet build LUAV.slnx -c Release --no-restore
+      - name: Test
+        run: dotnet test LUAV.slnx -c Release --no-build --logger trx --results-directory TestResults
+      - name: Vulnerable package audit
+        shell: pwsh
+        run: |
+          $out = dotnet list LUAV.slnx package --vulnerable --include-transitive 2>&1
+          $out
+          if ($out -match 'has the following vulnerable packages') { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: TestResults

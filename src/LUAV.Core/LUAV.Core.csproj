@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\LUAV.Domain\LUAV.Domain.csproj" />
+    <ProjectReference Include="..\LUAV.Sensor.Contracts\LUAV.Sensor.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LUAV.Tests" />
+  </ItemGroup>
+</Project>
