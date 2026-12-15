@@ -62,8 +62,8 @@ verdict without evidence references.
 ```
 
 - Providers implement `IEventSource` + `ISensorHealth`; engine code references only contracts. [Exists]
-- Health states: Unknown, Unavailable, Starting, Healthy, Stale, Faulted. Only Healthy means
-  "events are arriving". [Exists]
+- Health states (M0 snapshot; superseded in M4 by ADR-0016): Unknown, Unavailable, Starting, Healthy, Stale, Faulted.
+  Current: Unknown, Starting, Healthy, Degraded, Unavailable, Failed, Stopped. [Exists]
 - Back-pressure: bounded channels; drops counted and surfaced, never silent. [Exists for ETW process]
 - Gated providers (WESP, ETW-TI) are separate implementations that report `Unavailable` with the
   eligibility reason. They are **not** stubs that pretend to work. [Planned]

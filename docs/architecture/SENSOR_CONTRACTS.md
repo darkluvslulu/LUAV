@@ -79,21 +79,24 @@ Evaluated **before** collection, cheaply and without side effects. Gated provide
 
 | Field | Meaning |
 |---|---|
-| `State` | Unknown · Unavailable · Starting · Healthy · Stale · Faulted. Only Healthy = events arriving. Unavailable/Faulted are not overwritten by late events; Unavailable is not cleared by restart. |
-| `EventCount` | Delivered events. |
-| `DroppedEvents` | Discarded by LUAV (buffer full). |
-| `LostEvents` | Reported lost by the underlying provider (ETW `EventsLost`); `null` = provider cannot report. |
-| `Reason` | Human-readable cause for anything not Healthy. |
+| `State` | Unknown · Starting · Healthy · Degraded · Unavailable · Failed · Stopped (M4, ADR-0016). Healthy = session running; a quiet machine is **not** a failure. Unavailable, Failed and Stopped are terminal for the run and never overwritten by late events. |
+| `Metrics.Delivered` (`EventCount`) | Delivered events. |
+| `Metrics.Dropped` | Discarded by LUAV (queue full). |
+| `Metrics.Lost` | Reported lost by the underlying provider (ETW `EventsLost`); `null` = provider cannot report. |
+| `Metrics.Rejected`, `LastRejectReason` | Unrecognised or invalid events refused by the normaliser or validator. |
+| Other `Metrics` | Received, queue depth/capacity, events/s, mean/max ingest latency, mean processing time, recovery attempts. |
+| `Reason` | Human-readable cause or note (also for Healthy, e.g. "no events delivered yet"). |
 
-Three independent loss signals, each with a different cause: provider loss (`LostEvents`), LUAV drops
-(`DroppedEvents`), and consumer-observed `Sequence` gaps (pipeline). Stale is detected by silence
-longer than the provider's `staleAfter`.
+Three independent loss signals, each with a different cause: provider loss (`Metrics.Lost`), LUAV drops
+(`Metrics.Dropped`), and consumer-observed `Sequence` gaps (pipeline). Silence alone is not treated as
+loss; visibility is checked actively instead (the ETW provider's self-test launches a harmless process and
+expects its start event). Any loss, drop or recovery within 5 minutes makes the sensor Degraded.
 
 ## Provider obligations (checklist for every new provider)
 
 1. Implement `IEventSource`; normalisation in a separate pure `IEventNormalizer<T>` with unit tests.
 2. Bounded buffer; never block the native callback thread; count drops.
-3. Report provider-side loss if the platform exposes it, else `LostEvents = null`.
+3. Report provider-side loss if the platform exposes it, else `Metrics.Lost = null`.
 4. `EvaluateCapability` truthful; unavailable → no events, reason set.
 5. No events fabricated, replayed or synthesised outside tests.
 6. Fixed session/resource names so crashes do not leak system resources.

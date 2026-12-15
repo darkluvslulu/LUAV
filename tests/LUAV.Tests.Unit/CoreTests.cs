@@ -20,7 +20,7 @@ internal sealed class SilentSource(string id, SensorHealthState state, long drop
 
     public SensorCapability EvaluateCapability() => new(CapabilityAvailability.Available, "test");
 
-    public SensorHealthReport GetHealth() => new(id, state, null, 0, dropped, null, state == SensorHealthState.Healthy ? null : "test");
+    public SensorHealthReport GetHealth() => new(id, state, null, SensorMetrics.Empty with { Dropped = dropped }, state == SensorHealthState.Healthy ? null : "test");
 
     public async IAsyncEnumerable<SensorEvent> ReadEventsAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -57,15 +57,15 @@ public sealed class SensorRegistryTests
     }
 
     [Theory]
-    [InlineData(SensorHealthState.Healthy, 0, HealthStatus.Healthy)]
-    [InlineData(SensorHealthState.Healthy, 3, HealthStatus.Degraded)]
-    [InlineData(SensorHealthState.Starting, 0, HealthStatus.Unknown)]
-    [InlineData(SensorHealthState.Stale, 0, HealthStatus.Degraded)]
-    [InlineData(SensorHealthState.Unavailable, 0, HealthStatus.Unavailable)]
-    [InlineData(SensorHealthState.Faulted, 0, HealthStatus.Faulted)]
-    [InlineData(SensorHealthState.Unknown, 0, HealthStatus.Unknown)]
-    public void State_mapping(SensorHealthState state, long loss, HealthStatus expected) =>
-        Assert.Equal(expected, SensorRegistry.Map(state, loss));
+    [InlineData(SensorHealthState.Healthy, HealthStatus.Healthy)]
+    [InlineData(SensorHealthState.Degraded, HealthStatus.Degraded)]
+    [InlineData(SensorHealthState.Starting, HealthStatus.Unknown)]
+    [InlineData(SensorHealthState.Unavailable, HealthStatus.Unavailable)]
+    [InlineData(SensorHealthState.Failed, HealthStatus.Faulted)]
+    [InlineData(SensorHealthState.Stopped, HealthStatus.Unavailable)]
+    [InlineData(SensorHealthState.Unknown, HealthStatus.Unknown)]
+    public void State_mapping(SensorHealthState state, HealthStatus expected) =>
+        Assert.Equal(expected, SensorRegistry.Map(state));
 
     [Fact]
     public void Registry_contributes_one_component_per_sensor()

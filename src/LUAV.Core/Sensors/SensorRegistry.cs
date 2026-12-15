@@ -68,7 +68,7 @@ public sealed class SensorRegistry : IHealthContributor
         foreach (var s in _sources.Values)
         {
             var h = s.GetHealth();
-            list.Add(new SensorStatus(s.SourceId, s.SourceId, SensorImplementation.Implemented, h, Map(h.State, h.DroppedEvents + (h.LostEvents ?? 0)), h.Reason));
+            list.Add(new SensorStatus(s.SourceId, s.SourceId, SensorImplementation.Implemented, h, Map(h.State), h.Reason));
         }
 
         foreach (var d in _descriptors.Values)
@@ -86,14 +86,15 @@ public sealed class SensorRegistry : IHealthContributor
     public IEnumerable<ComponentHealth> CheckHealth(DateTimeOffset now) =>
         GetStatuses().Select(s => new ComponentHealth($"sensor:{s.SourceId}", s.Status, s.Detail, now));
 
-    /// <summary>Maps sensor state to component health. Any loss makes a healthy sensor Degraded.</summary>
-    public static HealthStatus Map(SensorHealthState state, long lossCount) => state switch
+    /// <summary>Maps sensor state to component health. Loss evidence is already reflected as Degraded by the sensor.</summary>
+    public static HealthStatus Map(SensorHealthState state) => state switch
     {
-        SensorHealthState.Healthy => lossCount > 0 ? HealthStatus.Degraded : HealthStatus.Healthy,
+        SensorHealthState.Healthy => HealthStatus.Healthy,
+        SensorHealthState.Degraded => HealthStatus.Degraded,
         SensorHealthState.Starting => HealthStatus.Unknown,
-        SensorHealthState.Stale => HealthStatus.Degraded,
         SensorHealthState.Unavailable => HealthStatus.Unavailable,
-        SensorHealthState.Faulted => HealthStatus.Faulted,
+        SensorHealthState.Failed => HealthStatus.Faulted,
+        SensorHealthState.Stopped => HealthStatus.Unavailable,
         _ => HealthStatus.Unknown,
     };
 }

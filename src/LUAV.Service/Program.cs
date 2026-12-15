@@ -46,7 +46,7 @@ builder.Services.AddSingleton<ISettingsStore, SqliteSettingsStore>();
 
 // Sensors: real providers are registered as IEventSource; everything else is described, never faked.
 builder.Services.AddSingleton<IEventSource>(sp => new EtwProcessEventSource(
-    staleAfter: TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value.ProcessSensorStaleSeconds),
+    new EtwProcessSourceOptions { CaptureCommandLine = sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value.CaptureCommandLine },
     time: sp.GetRequiredService<TimeProvider>(),
     paths: new DevicePathConverter()));
 builder.Services.AddSingleton(sp => new SensorRegistry(sp.GetServices<IEventSource>(), SensorCatalog.Unavailable()));
@@ -55,6 +55,7 @@ builder.Services.AddSingleton<ProcessLineageTracker>();
 // Health
 builder.Services.AddSingleton<IHealthContributor>(sp => sp.GetRequiredService<SensorRegistry>());
 builder.Services.AddSingleton<IHealthContributor>(sp => sp.GetRequiredService<StorageHealth>());
+builder.Services.AddSingleton<IHealthContributor, RestrictedCapabilityHealth>();
 builder.Services.AddSingleton<HealthAggregator>();
 builder.Services.AddSingleton(sp => new HealthSnapshotWriter(sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value.HealthSnapshotPath));
 

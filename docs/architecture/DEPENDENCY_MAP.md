@@ -37,12 +37,14 @@ flowchart BT
 | LUAV.Detection | Domain, Sensor.Contracts, Core | — (YARA-X native later; ADR needed) | net10.0 | Exists (M2: SHA-256, EICAR rule, file scanner) |
 | LUAV.Intelligence | Domain, Sensor.Contracts, Core, Detection | — | net10.0 | Planned |
 | LUAV.Sensor.Providers | Domain, Sensor.Contracts, Core, Windows | Microsoft.Diagnostics.Tracing.TraceEvent | net10.0-windows | Exists |
-| LUAV.Windows | Domain | — | net10.0-windows | Exists (M2: path conversion, privilege queries) |
+| LUAV.Windows | Domain | — | net10.0-windows | Exists (M2: path conversion, privilege queries; M4: process inspection, PPL query) |
 | LUAV.Storage | Domain, Core (persistence interfaces, ADR-0014) | Microsoft.Data.Sqlite | net10.0 | Exists (M2) |
 | LUAV.Contracts | Domain | — (System.Text.Json is BCL) | net10.0 | Exists (M2: message format; transport M3) |
 | LUAV.Service | Providers, Windows, Storage, Contracts (Detection/Intelligence later) | Microsoft.Extensions.Hosting(.WindowsServices), Serilog | net10.0-windows | Exists (M2: host, no IPC) |
 | LUAV.Desktop | Contracts, Domain | Avalonia 12.2.1, CommunityToolkit.Mvvm | net10.0-windows | Exists (M2: shell) |
 | tools/LUAV.Foundry | none (observes via processes/IPC/files) | — | net10.0 | Exists (M2: quality gates) |
+| tools/LUAV.Probe | Sensor.Providers, Core, Windows | — | net10.0-windows | Exists (developer probe; M4: stress, report, payload dump) |
+| bench/LUAV.Benchmarks | Sensor.Providers (and transitively Core, Windows) | BenchmarkDotNet 0.15.8 (MIT) | net10.0-windows | Exists (M4) |
 
 ## Forbidden edges (never)
 

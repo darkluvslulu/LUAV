@@ -15,7 +15,7 @@ Principles: every stage is bounded; every rejection or failure is counted and vi
 
 | # | Stage | Contract (input → output) | Exists | Failure behaviour |
 |---|---|---|---|---|
-| 1 | Ingestion | `IEventSource.ReadEventsAsync` → `SensorEvent` stream | Yes (process) | Buffer full → drop + count. Provider stops → Faulted/Stale in health. |
+| 1 | Ingestion | `IEventSource.ReadEventsAsync` → `SensorEvent` stream | Yes (process) | Buffer full → drop + count. Provider stops → recovery (Degraded), then Failed; consumer stop → Stopped (ADR-0016). |
 | 2 | Normalisation | `IEventNormalizer<TRaw>` → `SensorEvent?` | Yes | Unrecognised → null (not counted as loss; counted as `ignored` in M6). |
 | 3 | Validation | `IEventValidator: ValidationResult Validate(SensorEvent)` | No | Invalid (missing required fields, kind/action mismatch, timestamp in far future, path too long) → rejected, counted per reason, sample retained for diagnostics. Never "repaired" by guessing. |
 | 4 | Enrichment | `IEnricher: EnrichedEvent Enrich(SensorEvent)` adds lineage, image signer/hash, path class, user/integrity level | Lineage only | Lookup failure → field marked `Unknown` with reason; event continues. Slow lookups are async-cached with a deadline. |

@@ -49,8 +49,42 @@ public sealed record ProcessEvent : SensorEvent
     /// <summary>Image path in drive-letter form where resolvable.</summary>
     public string? ImagePath { get; init; }
 
-    /// <summary>Command line, if the provider supplies it.</summary>
+    /// <summary>Command line, if available (see <see cref="Enrichment"/>).</summary>
     public string? CommandLine { get; init; }
+
+    /// <summary>User SID string (e.g. <c>S-1-5-18</c>), if available.</summary>
+    public string? UserSid { get; init; }
+
+    /// <summary>Windows logon session id, if the source reports it.</summary>
+    public int? SessionId { get; init; }
+
+    /// <summary>
+    /// How <see cref="CommandLine"/> and <see cref="UserSid"/> were obtained. They come from a best-effort query of
+    /// the live process after the event; a missing value is explained here rather than guessed.
+    /// </summary>
+    public EnrichmentStatus Enrichment { get; init; } = EnrichmentStatus.NotAttempted;
+}
+
+/// <summary>Outcome of querying a live process for fields the event itself does not carry.</summary>
+public enum EnrichmentStatus
+{
+    /// <summary>No query was made (e.g. stop events).</summary>
+    NotAttempted,
+
+    /// <summary>All queried fields obtained from the verified process instance.</summary>
+    Complete,
+
+    /// <summary>Some fields obtained; others were denied.</summary>
+    Partial,
+
+    /// <summary>The process had already exited; fields unavailable.</summary>
+    ProcessExited,
+
+    /// <summary>The PID now belongs to a different process instance; nothing was attached.</summary>
+    IdentityMismatch,
+
+    /// <summary>Access denied (e.g. protected process).</summary>
+    AccessDenied,
 }
 
 /// <summary>File system activity by <see cref="SensorEvent.Process"/>.</summary>

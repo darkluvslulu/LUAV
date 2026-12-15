@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/bench/">
+    <Project Path="bench/LUAV.Benchmarks/LUAV.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/LUAV.Contracts/LUAV.Contracts.csproj" />
     <Project Path="src/LUAV.Core/LUAV.Core.csproj" />

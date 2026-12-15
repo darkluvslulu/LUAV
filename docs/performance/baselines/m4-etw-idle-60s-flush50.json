@@ -1,0 +1,40 @@
+{
+  "generatedAt": "2026-12-15T13:01:59.9008607+00:00",
+  "os": "Microsoft Windows 10.0.26300",
+  "flushIntervalMs": 50,
+  "processorCount": 20,
+  "seconds": 60,
+  "health": {
+    "state": "Stopped",
+    "Reason": "Stopped."
+  },
+  "metrics": {
+    "Received": 12,
+    "Delivered": 12,
+    "Dropped": 0,
+    "Lost": 0,
+    "Rejected": 0,
+    "QueueDepth": 0,
+    "QueueCapacity": 8192,
+    "EventsPerSecond": 0.13,
+    "MeanIngestLatencyMs": 95.55,
+    "MaxIngestLatencyMs": 148.642,
+    "MeanNormalizeMicros": 537.45,
+    "RecoveryAttempts": 0,
+    "LastRejectReason": null
+  },
+  "events": 12,
+  "sequenceGaps": 0,
+  "enrichment": {
+    "Complete": 1,
+    "ProcessExited": 2
+  },
+  "stress": null,
+  "probeProcess": {
+    "samples": 118,
+    "avgCpuPercent": 0.056,
+    "peakCpuPercent": 1.089,
+    "peakPrivateMb": 14,
+    "peakQueueDepth": 0
+  }
+}

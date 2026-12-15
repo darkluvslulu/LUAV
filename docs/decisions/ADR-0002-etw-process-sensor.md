@@ -1,6 +1,7 @@
 # ADR 0002: First sensor — standard ETW Kernel-Process provider via TraceEvent
 
 - Status: Accepted
+- Amended by: ADR-0016 (live verification 2026-12-15; payload decoding, identity, health semantics)
 - Date: 2026-12-15
 
 ## Context

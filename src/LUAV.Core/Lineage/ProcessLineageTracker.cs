@@ -57,10 +57,10 @@ public sealed class ProcessLineageTracker
             switch (e.Action)
             {
                 case EventAction.ProcessStart:
-                    Start(pid, subject.StartTime ?? pe.Timestamp, pe);
+                    Start(subject with { StartTime = subject.StartTime ?? pe.Timestamp }, pe);
                     break;
                 case EventAction.ProcessStop:
-                    Stop(pid, pe.Timestamp);
+                    Stop(subject, pe.Timestamp);
                     break;
             }
         }
@@ -94,8 +94,10 @@ public sealed class ProcessLineageTracker
         return result;
     }
 
-    private void Start(int pid, DateTimeOffset startedAt, ProcessEvent e)
+    private void Start(ProcessIdentity identity, ProcessEvent e)
     {
+        var pid = identity.ProcessId;
+        var startedAt = identity.StartTime!.Value;
         if (_live.TryGetValue(pid, out var previous))
         {
             // PID reused without an observed stop: the earlier instance must have exited.
@@ -103,12 +105,14 @@ public sealed class ProcessLineageTracker
         }
 
         ProcessNode? parent = null;
-        if (e.Parent is { } p && _live.TryGetValue(p.ProcessId, out var candidate) && candidate.StartedAt <= startedAt)
+        // The parent must have started before the child and, when the sensor reports the parent's identity
+        // (start time or sequence number), be that exact instance: a PID alone is never trusted.
+        if (e.Parent is { } p && _live.TryGetValue(p.ProcessId, out var candidate) && candidate.StartedAt <= startedAt && !ProvablyDifferent(candidate.Identity, p))
         {
             parent = candidate;
         }
 
-        var node = new ProcessNode(pid, e.Parent?.ProcessId, parent, e.ImagePath, startedAt);
+        var node = new ProcessNode(identity, e.Parent?.ProcessId, parent, e.ImagePath, startedAt);
         _live[pid] = node;
         _liveIndex[node] = _liveOrder.AddLast(node);
 
@@ -119,12 +123,30 @@ public sealed class ProcessLineageTracker
         }
     }
 
-    private void Stop(int pid, DateTimeOffset at)
+    private void Stop(ProcessIdentity subject, DateTimeOffset at)
     {
-        if (_live.TryGetValue(pid, out var node))
+        // Remove only the instance the stop refers to. If both sides carry identity evidence and it differs,
+        // the stop belongs to an earlier instance of a reused PID and must not remove the current one.
+        if (_live.TryGetValue(subject.ProcessId, out var node) && !ProvablyDifferent(node.Identity, subject))
         {
             RemoveLive(node, at);
         }
+    }
+
+    /// <summary>True when identity evidence on both sides shows two different instances.</summary>
+    internal static bool ProvablyDifferent(ProcessIdentity known, ProcessIdentity reported)
+    {
+        if (known.ProcessId != reported.ProcessId)
+        {
+            return true;
+        }
+
+        if (known.SequenceNumber is { } a && reported.SequenceNumber is { } b)
+        {
+            return a != b;
+        }
+
+        return known.StartTime is { } s && reported.StartTime is { } t && s != t;
     }
 
     private void RemoveLive(ProcessNode node, DateTimeOffset? exitedAt)

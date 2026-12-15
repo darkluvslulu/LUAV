@@ -1,6 +1,6 @@
 # LUAV Implementation Roadmap
 
-- Status: Accepted (M1), updated M2, 2026-12-15.
+$1, M3, M4, 2026-12-15.
 - Every milestone ends with: build (warnings as errors), all tests, analysers, formatting, dependency
   audit (`dotnet run --project tools/LUAV.Foundry -- verify`), updated docs/ADRs, and a report listing what
   was **verified** vs **not verified**. A criterion that could not be checked is reported as open, not met.
@@ -13,7 +13,7 @@
 
 ```mermaid
 flowchart LR
-  M0[M0 Discovery ✔] --> M1[M1 Architecture ✔] --> M2[M2 Foundation ✔]
+  M0[M0 Discovery ✔] --> M1[M1 Architecture ✔] --> M2[M2 Foundation ✔] --> F[M3 Foundry ✔] --> T[M4 ETW telemetry ✔]
   M2 --> M3[M3 Service IPC + verification]
   M3 --> M3b[M3b Measurement]
   M3 --> M4[M4 Static detection]
@@ -28,7 +28,7 @@ flowchart LR
 
 | ID | Prerequisite | Needed by | Owner |
 |---|---|---|---|
-| P1 | Elevated run of `tools/LUAV.Probe` (or the service) to verify live ETW | M3 | Project owner |
+| P1 | ~~Elevated run to verify live ETW~~ — done 2026-12-15 (M4, ADR-0016) | — | Done |
 | P2 | Disposable Windows 11 VM (Hyper-V) with snapshot, for admin/integration/security tests | M3+ | Project owner |
 | P3 | Decision: keep detection rules/thresholds public or in a private repo (risk R23) | M4/M6 | Project owner |
 | P4 | Code-signing route (Artifact Signing / certificate) and budget (risk R11) | M3 (client verification), release | Project owner |
@@ -59,10 +59,19 @@ dashboard, watch mode. ADR-0015, `docs/development/FOUNDRY.md`.
 **Not implemented:** graceful-stop verification, desktop runtime check, leak/hang detection, end-to-end
 security validation (EICAR through the service, quarantine, ransomware fixtures).
 
+### M4 — Windows telemetry / standard ETW ✔ (2026-12-15)
+Kernel-Process ETW provider behind the sensor contracts: bounded pipeline with counted drops and sequence gaps,
+PID-reuse-safe identity (PID + start time + kernel sequence number), identity-verified enrichment (command line,
+user SID, image path), raw ImageName decode (TraceEvent gap), 50 ms flush, supervisor with backoff recovery and
+visibility self-test, health states incl. Degraded/Failed/Stopped, restricted-capability descriptors.
+**Verified live (elevated):** real start/stop of a controlled process with lineage and Complete enrichment; 200-process
+burst with 0 drops / 0 ETW loss. Baselines in `docs/performance/baselines/`. ADR-0016, `docs/architecture/PROCESS_TELEMETRY.md`.
+**Not verified:** onset rate of ETW loss/queue drops; 1-hour service profile; behaviour inside the service host (only
+probe and tests were run elevated).
+
 ## Planned
 
 ### Service IPC, installation and verification (formerly M3)
-- Live ETW verification (P1), recorded in an ADR-0002 amendment.
 - Install/uninstall as a Windows service with hardened service DACL and `%ProgramData%\LUAV` ACLs.
 - Named-pipe server per SERVICE_AND_IPC.md: DACL, client token authentication, allow-listed commands
   (`GetHealth`, `GetSensors` first), audit of denials; desktop client shows real health.
@@ -78,12 +87,12 @@ security validation (EICAR through the service, quarantine, ransomware fixtures)
 4. Pipe-squatting test: client refuses a server that is not the LUAV service.
 5. Idle service CPU and private bytes measured and recorded (no target enforced yet).
 6. Security review notes for T1, T2, T6, T11 recorded.
-7. Elevated run shows ≥1 real `ProcessStart` with resolved `C:\` path and lineage, sensor Healthy — or an ADR records why not.
+7. Sensor runs inside the installed service and reports Healthy (live ETW itself was verified in M4).
 8. CI restore uses lock files; all Actions pinned to commit SHAs; Dependabot config present.
 
 ### M3b — Measurement before features
-- `bench/LUAV.Benchmarks` (BenchmarkDotNet): normaliser, lineage tracker, health monitor, event validator.
-- Stress harness in VM: N process starts/s; record where drops or ETW loss begin.
+- `bench/LUAV.Benchmarks` exists (M4: normaliser, pipeline, inspector); add lineage tracker, health monitor, validator.
+- Stress harness exists (probe `--stress`, M4); still to find in a VM the rate where drops or ETW loss begin.
 - Idle CPU / private bytes / disk I/O of the service sampled over 1 h; recorded as the baseline.
 - Code coverage on Microsoft Testing Platform re-established.
 

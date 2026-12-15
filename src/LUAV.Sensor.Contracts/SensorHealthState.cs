@@ -1,25 +1,30 @@
 namespace LUAV.Sensor.Contracts;
 
 /// <summary>
-/// Visibility state of a sensor. Only <see cref="Healthy"/> means events are known to be arriving.
+/// Lifecycle and visibility state of a sensor. A quiet machine is not a failure: silence alone never
+/// moves a sensor out of <see cref="Healthy"/>. Only provider-specific evidence (session gone, errors,
+/// drops, loss) does.
 /// </summary>
 public enum SensorHealthState
 {
-    /// <summary>State not yet established. Must never be shown as protected.</summary>
+    /// <summary>Not yet started.</summary>
     Unknown,
 
-    /// <summary>The provider cannot run here (missing eligibility, privilege or API).</summary>
-    Unavailable,
-
-    /// <summary>Running, but no event has arrived yet.</summary>
+    /// <summary>Starting; not yet confirmed running.</summary>
     Starting,
 
-    /// <summary>Events are arriving within the expected interval.</summary>
+    /// <summary>Running, provider confirmed alive, no recent loss.</summary>
     Healthy,
 
-    /// <summary>No events within the expected interval: visibility may be lost.</summary>
-    Stale,
+    /// <summary>Running with reduced visibility: recent drops/loss, or recovering after a provider failure.</summary>
+    Degraded,
 
-    /// <summary>The provider reported a failure.</summary>
-    Faulted,
+    /// <summary>Cannot run here (missing privilege, eligibility or OS feature). Not retried.</summary>
+    Unavailable,
+
+    /// <summary>Failed and gave up after recovery attempts.</summary>
+    Failed,
+
+    /// <summary>Stopped deliberately (cancellation/shutdown).</summary>
+    Stopped,
 }

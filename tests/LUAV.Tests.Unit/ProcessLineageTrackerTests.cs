@@ -94,3 +94,56 @@ public sealed class ProcessLineageTrackerTests
         Assert.Equal(0, t.LiveCount);
     }
 }
+public sealed class LineagePidReuseTests
+{
+    private static readonly DateTimeOffset T = TestEvents.T0;
+
+    private static ProcessEvent Start(int pid, ulong seq, int? ppid, ulong? pseq, int sec) => TestEvents.Start(pid, ppid, $"p{pid}-{seq}.exe", sec) with
+    {
+        Process = new ProcessIdentity(pid, T.AddSeconds(sec), seq),
+        Parent = ppid is { } p ? new ProcessIdentity(p, null, pseq) : null,
+    };
+
+    private static ProcessEvent Stop(int pid, ulong seq, int sec) => TestEvents.Stop(pid, sec) with { Process = new ProcessIdentity(pid, null, seq) };
+
+    [Fact]
+    public void Child_does_not_attach_to_a_reused_parent_pid()
+    {
+        var t = new ProcessLineageTracker();
+        t.Apply(Start(100, seq: 1, ppid: null, pseq: null, sec: 0)); // original parent, seq 1
+        t.Apply(Start(100, seq: 2, ppid: null, pseq: null, sec: 5)); // PID 100 reused (stop missed)
+        t.Apply(Start(200, seq: 3, ppid: 100, pseq: 1, sec: 6));    // child of the ORIGINAL instance
+
+        var child = t.GetLive(200)!;
+        Assert.Null(child.Parent);                // not attached to the impostor
+        Assert.Equal(100, child.ParentProcessId);  // the reported PID is still recorded
+    }
+
+    [Fact]
+    public void Child_attaches_when_parent_identity_matches()
+    {
+        var t = new ProcessLineageTracker();
+        t.Apply(Start(100, seq: 2, ppid: null, pseq: null, sec: 0));
+        t.Apply(Start(200, seq: 3, ppid: 100, pseq: 2, sec: 1));
+        Assert.Equal("p100-2.exe", t.GetLive(200)!.Parent!.Image);
+    }
+
+    [Fact]
+    public void Stale_stop_of_an_earlier_instance_does_not_remove_the_current_one()
+    {
+        var t = new ProcessLineageTracker();
+        t.Apply(Start(100, seq: 2, ppid: null, pseq: null, sec: 0));
+        t.Apply(Stop(100, seq: 1, sec: 1)); // stop for an older instance with the same PID
+        Assert.NotNull(t.GetLive(100));
+        t.Apply(Stop(100, seq: 2, sec: 2));
+        Assert.Null(t.GetLive(100));
+    }
+
+    [Fact]
+    public void Identity_is_kept_on_the_node()
+    {
+        var t = new ProcessLineageTracker();
+        t.Apply(Start(7, seq: 9, ppid: null, pseq: null, sec: 0));
+        Assert.Equal(9UL, t.GetLive(7)!.Identity.SequenceNumber);
+    }
+}

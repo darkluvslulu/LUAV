@@ -17,8 +17,11 @@ public sealed class LuavServiceOptions
     /// <summary>Days of health history to keep.</summary>
     public int HealthRetentionDays { get; set; } = 30;
 
-    /// <summary>Silence after which the process sensor is reported Stale.</summary>
-    public int ProcessSensorStaleSeconds { get; set; } = 120;
+    /// <summary>
+    /// Collect process command lines (read from the live process after an identity check). Command lines can
+    /// contain secrets passed as arguments; set false to avoid collecting them.
+    /// </summary>
+    public bool CaptureCommandLine { get; set; } = true;
 
     /// <summary>
     /// Optional absolute path of a health snapshot file rewritten on every health evaluation. Null (default) disables
@@ -49,11 +52,6 @@ internal sealed class LuavServiceOptionsValidator : IValidateOptions<LuavService
         if (options.HealthRetentionDays is < 1 or > 365)
         {
             failures.Add("Luav:HealthRetentionDays must be 1..365.");
-        }
-
-        if (options.ProcessSensorStaleSeconds is < 10 or > 86400)
-        {
-            failures.Add("Luav:ProcessSensorStaleSeconds must be 10..86400.");
         }
 
         if (options.HealthSnapshotPath is { } snap && !Path.IsPathFullyQualified(snap))

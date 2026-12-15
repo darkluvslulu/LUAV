@@ -1,3 +1,5 @@
+using LUAV.Domain.Telemetry;
+
 namespace LUAV.Core.Lineage;
 
 /// <summary>
@@ -6,14 +8,18 @@ namespace LUAV.Core.Lineage;
 /// </summary>
 public sealed class ProcessNode
 {
-    internal ProcessNode(int processId, int? parentProcessId, ProcessNode? parent, string? image, DateTimeOffset startedAt)
+    internal ProcessNode(ProcessIdentity identity, int? parentProcessId, ProcessNode? parent, string? image, DateTimeOffset startedAt)
     {
-        ProcessId = processId;
+        Identity = identity;
+        ProcessId = identity.ProcessId;
         ParentProcessId = parentProcessId;
         Parent = parent;
         Image = image;
         StartedAt = startedAt;
     }
+
+    /// <summary>Full process-instance identity (PID plus start time and, if reported, kernel sequence number).</summary>
+    public ProcessIdentity Identity { get; }
 
     /// <summary>Process id.</summary>
     public int ProcessId { get; }

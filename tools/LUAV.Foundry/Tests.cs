@@ -67,7 +67,7 @@ internal static class TestRunner
         Directory.CreateDirectory(resultsDir);
         var xml = Path.Combine(resultsDir, project.Name + ".xml");
         File.Delete(xml);
-        List<string> args = ["-noLogo", "-noColor", "-xml", xml];
+        List<string> args = ["-noLogo", "-noColor", "-result-xml", xml];
         if (category is not null)
         {
             args.Add("-trait");

@@ -3,24 +3,32 @@ using LUAV.Sensor.Contracts;
 
 namespace LUAV.Sensor.Providers.Etw;
 
-/// <summary>Provider-native fields of a Microsoft-Windows-Kernel-Process event, as read from ETW.</summary>
-/// <param name="EventId">ETW event id.</param>
+/// <summary>Provider-native fields of a Microsoft-Windows-Kernel-Process event, as read from ETW. Absent payload fields are null.</summary>
+/// <param name="EventId">ETW event id (1 = ProcessStart, 2 = ProcessStop).</param>
 /// <param name="Timestamp">Event time (UTC).</param>
 /// <param name="ProcessId">Subject process id.</param>
-/// <param name="CreateTime">Subject process creation time, if present in the payload.</param>
-/// <param name="ParentProcessId">Parent process id, if present.</param>
-/// <param name="ImagePath">Image path (already converted to drive form where possible).</param>
+/// <param name="SequenceNumber">Subject's kernel process sequence number (unique per boot), if present.</param>
+/// <param name="CreateTime">Subject process creation time, if present.</param>
+/// <param name="ParentProcessId">Parent process id (start only).</param>
+/// <param name="ParentSequenceNumber">Parent's kernel sequence number (start only), if present.</param>
+/// <param name="SessionId">Logon session id, if present.</param>
+/// <param name="ImagePath">Image path (converted to drive form where possible).</param>
+/// <param name="ExitCode">Exit code (stop only).</param>
 public readonly record struct KernelProcessRecord(
     int EventId,
     DateTimeOffset Timestamp,
     int ProcessId,
+    ulong? SequenceNumber,
     DateTimeOffset? CreateTime,
     int? ParentProcessId,
-    string? ImagePath);
+    ulong? ParentSequenceNumber,
+    int? SessionId,
+    string? ImagePath,
+    int? ExitCode = null);
 
 /// <summary>
-/// Normalises Microsoft-Windows-Kernel-Process records into <see cref="ProcessEvent"/>s.
-/// Unknown event ids return null, never a guess.
+/// Normalises Microsoft-Windows-Kernel-Process records into <see cref="ProcessEvent"/>s. Unknown event ids
+/// and structurally invalid records return null (counted as rejected); missing optional fields stay null.
 /// </summary>
 public sealed class KernelProcessNormalizer : IEventNormalizer<KernelProcessRecord>
 {
@@ -46,12 +54,12 @@ public sealed class KernelProcessNormalizer : IEventNormalizer<KernelProcessReco
             _ => null,
         };
 
-        if (action is null || raw.ProcessId < 0)
+        if (action is null || raw.ProcessId < 0 || raw.Timestamp == default)
         {
             return null;
         }
 
-        // For a start event the event time is the creation time when the payload omits it.
+        // A start event's creation time is the event time when the payload omits it.
         var start = raw.CreateTime ?? (action == EventAction.ProcessStart ? raw.Timestamp : null);
 
         return new ProcessEvent
@@ -62,9 +70,10 @@ public sealed class KernelProcessNormalizer : IEventNormalizer<KernelProcessReco
             Timestamp = raw.Timestamp,
             ReceivedAt = envelope.ReceivedAt,
             Action = action.Value,
-            Process = new ProcessIdentity(raw.ProcessId, start),
-            Parent = raw.ParentProcessId is { } ppid ? new ProcessIdentity(ppid, null) : null,
+            Process = new ProcessIdentity(raw.ProcessId, start, raw.SequenceNumber),
+            Parent = raw.ParentProcessId is { } ppid and >= 0 ? new ProcessIdentity(ppid, null, raw.ParentSequenceNumber) : null,
             ImagePath = string.IsNullOrWhiteSpace(raw.ImagePath) ? null : raw.ImagePath,
+            SessionId = raw.SessionId,
         };
     }
 }

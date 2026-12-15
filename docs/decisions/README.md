@@ -21,3 +21,4 @@ Copy [ADR-TEMPLATE.md](ADR-TEMPLATE.md) for a new record. Superseded records are
 | [0013](ADR-0013-kernel-development-policy.md) | Kernel development policy | Accepted |
 | [0014](ADR-0014-m2-foundation-choices.md) | M2 foundation choices (results, persistence interfaces, logging, tests, Foundry) | Accepted |
 | [0015](ADR-0015-foundry-verification-cycle.md) | Foundry verification cycle (change detection, runtime health, last known-good) | Accepted |
+| [0016](ADR-0016-standard-etw-process-telemetry.md) | Standard ETW process telemetry: identity, enrichment, health, flush, restricted capabilities | Accepted |
