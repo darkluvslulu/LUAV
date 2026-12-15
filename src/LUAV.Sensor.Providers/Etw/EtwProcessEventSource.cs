@@ -4,6 +4,7 @@ using System.Threading.Channels;
 using LUAV.Core.Sensors;
 using LUAV.Domain.Telemetry;
 using LUAV.Sensor.Contracts;
+using LUAV.Sensor.Providers.Paths;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Session;
 
@@ -23,20 +24,24 @@ public sealed class EtwProcessEventSource : IEventSource, ISensorHealth
     private readonly SensorHealthMonitor _health;
     private readonly Func<bool> _isElevated;
     private readonly int _capacity;
+    private readonly DevicePathConverter? _paths;
 
     /// <summary>Creates the source.</summary>
     /// <param name="staleAfter">Silence after which visibility is reported lost. Default 2 minutes.</param>
     /// <param name="capacity">Bounded buffer size between ETW and the consumer.</param>
     /// <param name="isElevated">Elevation check; injectable for tests.</param>
     /// <param name="time">Clock.</param>
+    /// <param name="paths">Converts NT device image paths to drive paths; null leaves them unchanged.</param>
     public EtwProcessEventSource(
         TimeSpan? staleAfter = null,
         int capacity = 4096,
         Func<bool>? isElevated = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        DevicePathConverter? paths = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 16);
         _capacity = capacity;
+        _paths = paths;
         _isElevated = isElevated ?? (() => TraceEventSession.IsElevated() == true);
         _health = new SensorHealthMonitor(Id, staleAfter ?? TimeSpan.FromMinutes(2), time);
     }
@@ -93,7 +98,7 @@ public sealed class EtwProcessEventSource : IEventSource, ISensorHealth
                 new DateTimeOffset(data.TimeStamp.ToUniversalTime(), TimeSpan.Zero),
                 ReadInt(data, "ProcessID") ?? data.ProcessID,
                 ReadInt(data, "ParentProcessID"),
-                data.PayloadByName("ImageName") as string);
+                ToDrivePath(data.PayloadByName("ImageName") as string));
 
             if (evt is null)
             {
@@ -150,6 +155,8 @@ public sealed class EtwProcessEventSource : IEventSource, ISensorHealth
             await pump.ConfigureAwait(false);
         }
     }
+
+    private string? ToDrivePath(string? path) => path is null || _paths is null ? path : _paths.Convert(path);
 
     private static int? ReadInt(TraceEvent data, string name) => data.PayloadByName(name) switch
     {

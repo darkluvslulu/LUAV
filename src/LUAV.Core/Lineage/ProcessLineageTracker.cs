@@ -1,0 +1,148 @@
+using LUAV.Domain.Telemetry;
+
+namespace LUAV.Core.Lineage;
+
+/// <summary>
+/// Builds process lineage from normalised process events. Memory is bounded: at most
+/// <c>maxLive</c> running processes and <c>maxExited</c> recently exited ones are indexed.
+/// Thread-safe.
+/// </summary>
+public sealed class ProcessLineageTracker
+{
+    private readonly Lock _gate = new();
+    private readonly Dictionary<int, ProcessNode> _live = [];
+    private readonly LinkedList<ProcessNode> _liveOrder = new();
+    private readonly Dictionary<ProcessNode, LinkedListNode<ProcessNode>> _liveIndex = [];
+    private readonly Queue<ProcessNode> _exited = new();
+    private readonly int _maxLive;
+    private readonly int _maxExited;
+
+    /// <summary>Creates a tracker.</summary>
+    public ProcessLineageTracker(int maxLive = 8192, int maxExited = 4096)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLive, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxExited, 0);
+        _maxLive = maxLive;
+        _maxExited = maxExited;
+    }
+
+    /// <summary>Running processes currently indexed.</summary>
+    public int LiveCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _live.Count;
+            }
+        }
+    }
+
+    /// <summary>Live entries evicted because the bound was reached (a sign of missed stop events).</summary>
+    public long EvictedLive { get; private set; }
+
+    /// <summary>Applies an event. Non-process events and unknown actions are ignored.</summary>
+    public void Apply(SensorEvent e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        if (e.Kind != SensorEventKind.Process || e.ProcessId is not { } pid)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            switch (e.Action)
+            {
+                case "start":
+                    Start(pid, e);
+                    break;
+                case "stop":
+                    Stop(pid, e.Timestamp);
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Returns the running process with this id, if tracked.</summary>
+    public ProcessNode? GetLive(int processId)
+    {
+        lock (_gate)
+        {
+            return _live.GetValueOrDefault(processId);
+        }
+    }
+
+    /// <summary>
+    /// Returns the chain from the process up through its observed ancestors (process first).
+    /// Stops at the first unobserved parent or after <paramref name="maxDepth"/> entries.
+    /// </summary>
+    public IReadOnlyList<ProcessNode> GetAncestry(int processId, int maxDepth = 32)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxDepth, 1);
+        var result = new List<ProcessNode>();
+        lock (_gate)
+        {
+            for (var n = _live.GetValueOrDefault(processId); n is not null && result.Count < maxDepth; n = n.Parent)
+            {
+                result.Add(n);
+            }
+        }
+
+        return result;
+    }
+
+    private void Start(int pid, SensorEvent e)
+    {
+        if (_live.TryGetValue(pid, out var previous))
+        {
+            // PID reused without an observed stop: the earlier instance must have exited.
+            RemoveLive(previous, exitedAt: null);
+        }
+
+        ProcessNode? parent = null;
+        if (e.ParentProcessId is { } ppid && _live.TryGetValue(ppid, out var candidate) && candidate.StartedAt <= e.Timestamp)
+        {
+            parent = candidate;
+        }
+
+        var node = new ProcessNode(pid, e.ParentProcessId, parent, e.Target, e.Timestamp);
+        _live[pid] = node;
+        _liveIndex[node] = _liveOrder.AddLast(node);
+
+        if (_live.Count > _maxLive)
+        {
+            RemoveLive(_liveOrder.First!.Value, exitedAt: null);
+            EvictedLive++;
+        }
+    }
+
+    private void Stop(int pid, DateTimeOffset at)
+    {
+        if (_live.TryGetValue(pid, out var node))
+        {
+            RemoveLive(node, at);
+        }
+    }
+
+    private void RemoveLive(ProcessNode node, DateTimeOffset? exitedAt)
+    {
+        _live.Remove(node.ProcessId);
+        _liveOrder.Remove(_liveIndex[node]);
+        _liveIndex.Remove(node);
+        node.ExitedAt = exitedAt;
+
+        if (_maxExited == 0)
+        {
+            return;
+        }
+
+        _exited.Enqueue(node);
+        while (_exited.Count > _maxExited)
+        {
+            _exited.Dequeue();
+        }
+    }
+}
