@@ -100,4 +100,13 @@ public sealed class SensorHealthMonitorTests
         Assert.Throws<ArgumentException>(() => new SensorHealthMonitor(" ", TimeSpan.FromSeconds(1)));
         Assert.Throws<ArgumentOutOfRangeException>(() => new SensorHealthMonitor("x", TimeSpan.Zero));
     }
+
+    [Fact]
+    public void Dropped_events_are_reported()
+    {
+        var (m, _) = Create();
+        m.MarkStarted();
+        m.RecordDropped(3);
+        Assert.Equal(3, m.GetHealth().DroppedEvents);
+    }
 }

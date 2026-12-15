@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <IsPackable>false</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- xUnit test method naming uses underscores. -->
@@ -15,6 +16,6 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\LUAV.Core\LUAV.Core.csproj" />
+    <ProjectReference Include="..\..\src\LUAV.Sensor.Providers\LUAV.Sensor.Providers.csproj" />
   </ItemGroup>
 </Project>
