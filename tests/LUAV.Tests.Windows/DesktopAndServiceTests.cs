@@ -27,7 +27,10 @@ public sealed class DesktopShellTests
     {
         var overview = Assert.IsType<OverviewViewModel>(_shell.Sections[0].Page);
         Assert.Equal("Not protecting", overview.ProtectionHeadline);
-        Assert.Equal("Not available", overview.ConnectionState);
+        // Without a service client nothing has been received, so no health is shown.
+        Assert.False(overview.HasServiceData);
+        Assert.Empty(overview.Components);
+        Assert.Empty(overview.Sensors);
     }
 }
 
@@ -45,6 +48,18 @@ public sealed class ServiceOptionsTests
     [InlineData(@"C:\data", 99999)]
     public void Invalid_values_fail(string dir, int interval) =>
         Assert.True(_v.Validate(null, new LuavServiceOptions { DataDirectory = dir, HealthIntervalSeconds = interval }).Failed);
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(@"LUAV\Control")]
+    [InlineData("../pipe")]
+    [InlineData("LUAV Control")]
+    public void Invalid_pipe_names_fail(string name) =>
+        Assert.True(_v.Validate(null, new LuavServiceOptions { ControlPipeName = name }).Failed);
+
+    [Fact]
+    public void Pipe_name_defaults_to_the_name_the_desktop_uses() =>
+        Assert.Equal(LUAV.Contracts.Ipc.IpcProtocol.PipeName, new LuavServiceOptions().ControlPipeName);
 
     [Fact]
     public void Environment_variables_are_expanded() =>

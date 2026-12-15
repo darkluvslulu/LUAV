@@ -35,6 +35,45 @@
           <Border Grid.Column="1" Classes="pill"><TextBlock Text="{Binding ConnectionState}" /></Border>
         </Grid>
         <TextBlock Classes="muted" Text="{Binding ConnectionDetail}" />
+        <TextBlock Classes="muted" FontSize="11" Text="{Binding LastUpdated}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Only shown when health was actually received from the service. -->
+    <Border Classes="card" IsVisible="{Binding HasServiceData}">
+      <StackPanel Spacing="14">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="h2" Text="Service health" />
+          <TextBlock Grid.Column="1" Classes="muted" FontSize="12" Text="{Binding Overall, StringFormat=Overall: \{0\}}" />
+        </Grid>
+        <TextBlock Classes="eyebrow" Text="SENSORS" />
+        <ItemsControl ItemsSource="{Binding Sensors}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:StatusRow">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding Name}" FontSize="13.5" />
+                  <TextBlock Classes="muted" FontSize="12" Text="{Binding Detail}" TextWrapping="Wrap" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Foreground="{StaticResource AccentBrush}" FontSize="12" Text="{Binding State}" VerticalAlignment="Top" Margin="16,0,0,0" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="eyebrow" Text="COMPONENTS" />
+        <ItemsControl ItemsSource="{Binding Components}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:StatusRow">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding Name}" FontSize="13.5" />
+                  <TextBlock Classes="muted" FontSize="12" Text="{Binding Detail}" TextWrapping="Wrap" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="muted" FontSize="12" Text="{Binding State}" VerticalAlignment="Top" Margin="16,0,0,0" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
       </StackPanel>
     </Border>
 

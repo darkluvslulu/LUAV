@@ -153,6 +153,8 @@ internal static partial class RuntimeVerifier
         psi.ArgumentList.Add($"--Luav:DataDirectory={dataDir}");
         psi.ArgumentList.Add($"--Luav:HealthSnapshotPath={snapshotPath}");
         psi.ArgumentList.Add($"--Luav:HealthIntervalSeconds={HealthInterval.TotalSeconds:F0}");
+        // Unique pipe name: never collide with (or impersonate) an installed LUAV service.
+        psi.ArgumentList.Add($"--Luav:ControlPipeName=LUAV.Foundry.{Guid.NewGuid():N}");
         psi.Environment["DOTNET_ENVIRONMENT"] = "Development";
 
         var logErrors = new List<string>();

@@ -71,7 +71,14 @@ probe and tests were run elevated).
 
 ## Planned
 
-### Service IPC, installation and verification (formerly M3)
+### Service IPC, installation and verification (formerly M3) ✔ (2026-12-15)
+**Done** (ADR-0017): control pipe with DACL, kernel caller identity, roles, audit; desktop shows verified live health;
+`tools/service.ps1` install/update/start/stop/status/uninstall; data-folder hardening with health check; lock files,
+SHA-pinned Actions, Dependabot. Live: installed as LocalSystem, start 469 ms, graceful stop 266 ms, idle CPU 0.018 %
+(20 cores), 23 MB private (`docs/performance/baselines/service-idle-5min.json`). Results per criterion below.
+**Open:** survive-sensor-failure shown only in tests, not live; remote/NETWORK callers not testable locally;
+CI result of locked restore not yet seen.
+
 - Install/uninstall as a Windows service with hardened service DACL and `%ProgramData%\LUAV` ACLs.
 - Named-pipe server per SERVICE_AND_IPC.md: DACL, client token authentication, allow-listed commands
   (`GetHealth`, `GetSensors` first), audit of denials; desktop client shows real health.

@@ -40,8 +40,8 @@ flowchart BT
 | LUAV.Windows | Domain | — | net10.0-windows | Exists (M2: path conversion, privilege queries; M4: process inspection, PPL query) |
 | LUAV.Storage | Domain, Core (persistence interfaces, ADR-0014) | Microsoft.Data.Sqlite | net10.0 | Exists (M2) |
 | LUAV.Contracts | Domain | — (System.Text.Json is BCL) | net10.0 | Exists (M2: message format; transport M3) |
-| LUAV.Service | Providers, Windows, Storage, Contracts (Detection/Intelligence later) | Microsoft.Extensions.Hosting(.WindowsServices), Serilog | net10.0-windows | Exists (M2: host, no IPC) |
-| LUAV.Desktop | Contracts, Domain | Avalonia 12.2.1, CommunityToolkit.Mvvm | net10.0-windows | Exists (M2: shell) |
+| LUAV.Service | Providers, Windows, Storage, Contracts (Detection/Intelligence later) | Microsoft.Extensions.Hosting(.WindowsServices), Serilog | net10.0-windows | Exists (ADR-0017: control pipe server, installable service) |
+| LUAV.Desktop | Contracts, Domain | Avalonia 12.2.1, CommunityToolkit.Mvvm | net10.0-windows | Exists (M2 shell; ADR-0017: verified pipe client, own read-only P/Invoke for pipe server PID and SCM status) |
 | tools/LUAV.Foundry | none (observes via processes/IPC/files) | — | net10.0 | Exists (M2: quality gates) |
 | tools/LUAV.Probe | Sensor.Providers, Core, Windows | — | net10.0-windows | Exists (developer probe; M4: stress, report, payload dump) |
 | bench/LUAV.Benchmarks | Sensor.Providers (and transitively Core, Windows) | BenchmarkDotNet 0.15.8 (MIT) | net10.0-windows | Exists (M4) |

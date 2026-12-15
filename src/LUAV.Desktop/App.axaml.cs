@@ -15,7 +15,9 @@ internal sealed partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow { DataContext = new ShellViewModel(new BuildInfo()) };
+            // --allow-development-service: accept a console LUAV.Service host (unverified) for local development.
+            var allowDev = (desktop.Args ?? []).Contains("--allow-development-service", StringComparer.OrdinalIgnoreCase);
+            desktop.MainWindow = new MainWindow { DataContext = new ShellViewModel(new BuildInfo(), Services.ServiceClient.ForLuav(allowDev)) };
         }
 
         base.OnFrameworkInitializationCompleted();

@@ -39,12 +39,33 @@ public sealed record ComponentHealthDto(string Component, [property: JsonConvert
 /// <param name="GeneratedAt">When generated (UTC).</param>
 public sealed record HealthSnapshotDto([property: JsonConverter(typeof(JsonStringEnumConverter<HealthStatus>))] HealthStatus Overall, IReadOnlyList<ComponentHealthDto> Components, DateTimeOffset GeneratedAt);
 
-/// <summary>Response to an <see cref="IpcRequest"/>. Exactly one of the payload fields or <see cref="Error"/> is set.</summary>
+/// <summary>One telemetry sensor as the service sees it. Values come from the sensor's own health report.</summary>
+/// <param name="Id">Sensor id.</param>
+/// <param name="Name">Display name.</param>
+/// <param name="State">Sensor state name (Healthy, Degraded, Unavailable, Failed, Stopped, ...).</param>
+/// <param name="Reason">Reason or note.</param>
+/// <param name="LastEventAt">Last delivered event (UTC), if any.</param>
+/// <param name="Delivered">Events delivered.</param>
+/// <param name="Dropped">Events dropped by LUAV.</param>
+/// <param name="Lost">Events reported lost by the provider; null when unknown.</param>
+/// <param name="EventsPerSecond">Recent delivery rate.</param>
+public sealed record SensorDto(string Id, string Name, string State, string? Reason, DateTimeOffset? LastEventAt, long Delivered, long Dropped, long? Lost, double EventsPerSecond);
+
+/// <summary>Identity of the answering service process, for display and diagnostics (not for trust decisions).</summary>
+/// <param name="Version">Service build version.</param>
+/// <param name="ProcessId">Service process id.</param>
+/// <param name="StartedAt">Service process start (UTC).</param>
+/// <param name="RunningAsService">True when hosted by the Windows Service Control Manager.</param>
+public sealed record ServerInfoDto(string Version, int ProcessId, DateTimeOffset StartedAt, bool RunningAsService);
+
+/// <summary>Response to an <see cref="IpcRequest"/>. Either <see cref="Error"/> or the command's payload is set.</summary>
 /// <param name="Version">Protocol version.</param>
 /// <param name="RequestId">Echoed request id.</param>
 /// <param name="Error">Error, when the request failed.</param>
-/// <param name="Health">Payload for <see cref="IpcCommand.GetHealth"/> and <see cref="IpcCommand.GetSensors"/>.</param>
-public sealed record IpcResponse(int Version, Guid RequestId, IpcError? Error, HealthSnapshotDto? Health);
+/// <param name="Health">Payload for <see cref="IpcCommand.GetHealth"/>.</param>
+/// <param name="Sensors">Payload for <see cref="IpcCommand.GetSensors"/>.</param>
+/// <param name="Server">Answering service identity (set on every successful response).</param>
+public sealed record IpcResponse(int Version, Guid RequestId, IpcError? Error, HealthSnapshotDto? Health, IReadOnlyList<SensorDto>? Sensors = null, ServerInfoDto? Server = null);
 
 /// <summary>Source-generated, strict JSON contract: unknown members are rejected, no polymorphism.</summary>
 [JsonSourceGenerationOptions(

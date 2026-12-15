@@ -29,6 +29,10 @@ public sealed class LuavServiceOptions
     /// </summary>
     public string? HealthSnapshotPath { get; set; }
 
+    /// <summary>Control pipe name. Default <c>LUAV.Control</c> (the desktop only talks to that name); development
+    /// hosts such as Foundry use a unique name so they never collide with an installed service.</summary>
+    public string ControlPipeName { get; set; } = LUAV.Contracts.Ipc.IpcProtocol.PipeName;
+
     /// <summary>Expanded, absolute data directory.</summary>
     public string ResolvedDataDirectory => Path.GetFullPath(Environment.ExpandEnvironmentVariables(DataDirectory));
 }
@@ -57,6 +61,11 @@ internal sealed class LuavServiceOptionsValidator : IValidateOptions<LuavService
         if (options.HealthSnapshotPath is { } snap && !Path.IsPathFullyQualified(snap))
         {
             failures.Add("Luav:HealthSnapshotPath must be an absolute path when set.");
+        }
+
+        if (string.IsNullOrEmpty(options.ControlPipeName) || options.ControlPipeName.Length > 80 || !options.ControlPipeName.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
+        {
+            failures.Add("Luav:ControlPipeName must be 1..80 characters of A-Z, a-z, 0-9, '.', '-' or '_'.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

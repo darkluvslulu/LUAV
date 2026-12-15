@@ -1,0 +1,14 @@
+{
+  "generatedAt": "2026-12-15T13:40:00Z",
+  "what": "Installed LUAV service (LocalSystem, ETW process sensor running, control pipe listening, no client connected), idle desktop",
+  "method": "Get-Counter \\Process(LUAV.Service)\\* every 2 s, 150 samples over 299 s, from a non-elevated session",
+  "os": "Windows 11 Home 10.0.26300",
+  "processorCount": 20,
+  "cpuPercentOfAllCores": { "avg": 0.018, "max": 0.273 },
+  "privateBytesMb": { "avg": 23.2, "max": 25.9 },
+  "workingSetPrivateMb": { "avg": 19.1, "max": 22.0 },
+  "ioDataBytesPerSecond": { "avg": 1236, "max": 80619 },
+  "handleCount": { "avg": 385, "max": 400 },
+  "gracefulStopMs": 266,
+  "startMs": 469
+}

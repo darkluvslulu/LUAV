@@ -144,6 +144,14 @@ public static partial class ProcessInspector
         }
     }
 
+    /// <summary>Full image path of a running process (drive-letter form), or null if it cannot be opened or read.</summary>
+    /// <param name="processId">Process id.</param>
+    public static string? ImagePathOf(int processId)
+    {
+        using var handle = OpenProcess(ProcessQueryLimitedInformation, false, (uint)processId);
+        return handle.IsInvalid ? null : ReadImagePath(handle);
+    }
+
     private static unsafe string? ReadImagePath(SafeProcessHandle handle)
     {
         const int capacity = 32768;

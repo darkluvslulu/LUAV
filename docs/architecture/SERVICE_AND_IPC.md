@@ -1,6 +1,6 @@
 # Service and IPC Security Boundary
 
-- Status: Accepted design (M1), 2026-12-15 — **[Planned]** for M3. Decision records: ADR-0009, ADR-0010.
+- Status: Accepted design (M1); **transport implemented and verified live** 2026-12-15 (ADR-0017). Decision records: ADR-0009, ADR-0010, ADR-0017.
 
 ```mermaid
 flowchart LR

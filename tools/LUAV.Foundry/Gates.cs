@@ -29,7 +29,7 @@ internal sealed record FoundryRun(
 /// <summary>The gate catalogue. Commands are fixed; nothing user-supplied is executed.</summary>
 internal static class GateCatalog
 {
-    public static readonly Gate Restore = new("restore", ["restore", "LUAV.slnx"]);
+    public static readonly Gate Restore = new("restore", ["restore", "LUAV.slnx", "--locked-mode"]);
     public static readonly Gate Build = new("build", ["build", "LUAV.slnx", "-c", "Release", "--no-restore"]);
     public static readonly Gate Test = new("test", ["test", "--solution", "LUAV.slnx", "-c", "Release", "--no-build"]);
     public static readonly Gate Format = new("format", ["format", "LUAV.slnx", "--verify-no-changes", "--no-restore"]);
