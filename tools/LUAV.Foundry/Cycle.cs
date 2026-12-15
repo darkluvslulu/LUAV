@@ -1,0 +1,299 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+
+namespace LUAV.Foundry;
+
+/// <summary>Options for one verification cycle.</summary>
+internal sealed record CycleOptions(string Configuration, string? Category, bool Force, bool All, bool SkipRuntime, TimeSpan Observe);
+
+/// <summary>
+/// One verification cycle: detect changes, build what they affect, run tests, launch and check the
+/// service, measure, record, and promote to last known-good only if everything passed.
+/// </summary>
+internal sealed class Cycle(string root)
+{
+    private readonly string _foundry = Path.Combine(root, ".foundry");
+
+    public History History => new(Path.Combine(_foundry, "history"));
+
+    public LastKnownGoodStore Lkg => new(Path.Combine(_foundry, "lkg"));
+
+    private string LastCycleState => Path.Combine(_foundry, "state", "sources-last-cycle.json");
+
+    // Change detection for builds is relative to the last snapshot whose build PASSED, so changes in a
+    // failed cycle stay "affected" until they build; a later unrelated change cannot hide them.
+    private string LastGoodBuildState => Path.Combine(_foundry, "state", "sources-last-good-build.json");
+
+    /// <summary>Changes since the last successful build and the projects they affect.</summary>
+    public (ChangeSet Changes, AffectedSet Affected, ProjectGraph Graph, SourceSnapshot Current) DetectChanges(bool all)
+    {
+        var current = ChangeDetector.Capture(root);
+        var changes = ChangeDetector.Diff(LoadSnapshot(LastGoodBuildState), current);
+        var graph = ProjectGraph.Load(root);
+        var affected = all || changes.Initial ? new AffectedSet(true, [.. graph.Projects.Keys.Order(StringComparer.Ordinal)]) : graph.Affected(changes.All);
+        return (changes, affected, graph, current);
+    }
+
+    /// <summary>True when sources differ from the snapshot taken at the end of the previous cycle.</summary>
+    public bool ChangedSinceLastCycle(SourceSnapshot current) => ChangeDetector.Diff(LoadSnapshot(LastCycleState), current).Any;
+
+    public async Task<CycleRecord?> RunAsync(CycleOptions o, CancellationToken ct)
+    {
+        var started = DateTimeOffset.UtcNow;
+        var id = "cycle-" + started.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
+        var (changes, affected, graph, current) = DetectChanges(o.All);
+        if (!o.Force && !ChangedSinceLastCycle(current))
+        {
+            return null;
+        }
+
+        if (affected.Projects.Count == 0)
+        {
+            // Forced run with nothing changed since the last good build: verify everything (MSBuild is incremental).
+            affected = new AffectedSet(true, [.. graph.Projects.Keys.Order(StringComparer.Ordinal)]);
+        }
+
+        Console.WriteLine($"── changes  {Describe(changes)}; affected: {(affected.All ? "all projects" : string.Join(", ", affected.Projects))}");
+
+        // Build
+        var targets = affected.All ? ["LUAV.slnx"] : graph.BuildRoots(affected).Select(p => graph.Projects[p].ProjectFile).ToList();
+        var runs = new List<ProcessOutcome>();
+        foreach (var target in targets)
+        {
+            Console.WriteLine($"── build    dotnet build {target} -c {o.Configuration}");
+            var run = await ProcessRunner.RunAsync("dotnet", ["build", target, "-c", o.Configuration, "-nologo"], root, TimeSpan.FromMinutes(20), echo: false, ct).ConfigureAwait(false);
+            runs.Add(run);
+            if (run.ExitCode != 0)
+            {
+                break; // later targets would only repeat the failure
+            }
+        }
+
+        var build = BuildOutput.Evaluate(targets, runs);
+        Console.WriteLine($"   build    {build.Status} ({build.ErrorCount} errors, {build.WarningCount} warnings, {build.Seconds:F1}s)");
+        if (build.Status == StepStatus.Passed)
+        {
+            SaveSnapshot(LastGoodBuildState, current);
+        }
+
+        // Tests: affected test projects first; if they pass, the remaining ones too, so a verified cycle has run every test.
+        var tests = TestResult.NotRun();
+        if (build.Status == StepStatus.Passed)
+        {
+            var allTests = graph.Projects.Values.Where(p => p.IsTest).OrderBy(p => p.Name, StringComparer.Ordinal).ToList();
+            var affectedTests = allTests.Where(p => affected.All || affected.Projects.Contains(p.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+            var suites = new List<TestSuiteResult>();
+            var resultsDir = Path.Combine(_foundry, "runs", id, "tests");
+            foreach (var p in affectedTests)
+            {
+                Console.WriteLine($"── test     {p.Name}{(o.Category is null ? string.Empty : " [Category=" + o.Category + "]")}");
+                suites.Add(await TestRunner.RunAsync(root, p, o.Configuration, o.Category, resultsDir, ct).ConfigureAwait(false));
+            }
+
+            if (suites.All(s => s.Status != StepStatus.Failed))
+            {
+                foreach (var p in allTests.Except(affectedTests))
+                {
+                    Console.WriteLine($"── test     {p.Name} (unaffected; run for completeness)");
+                    suites.Add(await TestRunner.RunAsync(root, p, o.Configuration, o.Category, resultsDir, ct).ConfigureAwait(false) with { Affected = false });
+                }
+            }
+
+            tests = TestResult.Combine(o.Category, suites);
+            Console.WriteLine($"   tests    {tests.Status} (total {tests.Total}, passed {tests.Passed}, failed {tests.Failed}, skipped {tests.Skipped})");
+        }
+
+        // Runtime
+        var runtime = RuntimeResult.NotRun(build.Status == StepStatus.Passed ? "Skipped by option." : "Build failed.");
+        if (build.Status == StepStatus.Passed && !o.SkipRuntime)
+        {
+            Console.WriteLine($"── runtime  launching LUAV.Service (isolated data dir, observe {o.Observe.TotalSeconds:F0}s)");
+            runtime = await RuntimeVerifier.RunAsync(root, o.Configuration, Path.Combine(_foundry, "runs", id, "runtime"), o.Observe, ct).ConfigureAwait(false);
+            Console.WriteLine($"   runtime  {runtime.Status} (startup {runtime.StartupMs?.ToString(CultureInfo.InvariantCulture) ?? "-"} ms, health {runtime.OverallHealth ?? "-"})");
+        }
+
+        var metrics = Metrics(build, tests, runtime);
+        var (records, _) = History.Load();
+        var regressions = RegressionDetector.Detect(metrics, records.Where(r => r.Verdict == Verdicts.Verified).Select(r => r.Metrics));
+        var verdict = Verdicts.Decide(build, tests, runtime, o.Category);
+        var failed = FailedChecks(build, tests, runtime);
+
+        string? promoted = null;
+        if (verdict == Verdicts.Verified)
+        {
+            var entry = Lkg.Promote(await Git.RevisionAsync(root, ct).ConfigureAwait(false), id, DateTimeOffset.UtcNow, new Dictionary<string, string>
+            {
+                ["LUAV.Service"] = Path.GetDirectoryName(RuntimeVerifier.ServiceExecutable(root, o.Configuration))!,
+                ["LUAV.Desktop"] = Path.Combine(root, "src", "LUAV.Desktop", "bin", o.Configuration, "net10.0-windows"),
+            });
+            promoted = entry.Directory;
+        }
+
+        var record = new CycleRecord(
+            id,
+            started,
+            Math.Round((DateTimeOffset.UtcNow - started).TotalSeconds, 1),
+            await Git.RevisionAsync(root, ct).ConfigureAwait(false),
+            o.Configuration,
+            new EnvironmentInfo(RuntimeInformation.OSDescription, RuntimeInformation.FrameworkDescription, RuntimeInformation.OSArchitecture.ToString(), Environment.ProcessorCount, Environment.IsPrivilegedProcess),
+            new ChangeSummary(changes.Initial, o.Force, changes.Added.Count, changes.Modified.Count, changes.Deleted.Count, [.. changes.All.Take(50)], affected.All, affected.Projects),
+            build,
+            tests,
+            runtime,
+            metrics,
+            regressions,
+            Capabilities(runtime),
+            verdict,
+            failed,
+            promoted);
+        History.Save(record);
+        SaveSnapshot(LastCycleState, current);
+        return record;
+    }
+
+    internal static IReadOnlyList<Metric> Metrics(BuildResult build, TestResult tests, RuntimeResult runtime)
+    {
+        var m = new List<Metric>();
+        if (build.Status != StepStatus.NotRun)
+        {
+            m.Add(new("build.seconds", Math.Round(build.Seconds, 2), "s"));
+        }
+
+        if (tests.Suites.Count > 0)
+        {
+            m.Add(new("tests.seconds", Math.Round(tests.Seconds, 2), "s"));
+            m.Add(new("tests.total", tests.Total, "count"));
+        }
+
+        if (runtime.StartupMs is { } s)
+        {
+            m.Add(new("runtime.startup_ms", s, "ms"));
+        }
+
+        if (runtime.Performance is { } p)
+        {
+            m.Add(new("runtime.avg_cpu_percent", p.AvgCpuPercent, "%"));
+            m.Add(new("runtime.peak_private_mb", p.PeakPrivateMb, "MB"));
+            m.Add(new("runtime.peak_working_set_mb", p.PeakWorkingSetMb, "MB"));
+            if (p.IoWriteKb is { } w)
+            {
+                m.Add(new("runtime.io_write_kb", w, "KB"));
+            }
+
+            if (p.IoReadKb is { } r)
+            {
+                m.Add(new("runtime.io_read_kb", r, "KB"));
+            }
+        }
+
+        return m;
+    }
+
+    internal static IReadOnlyList<string> FailedChecks(BuildResult build, TestResult tests, RuntimeResult runtime)
+    {
+        var f = new List<string>();
+        if (build.Status == StepStatus.Failed)
+        {
+            f.Add($"build: {build.ErrorCount} error(s)" + (build.Note is null ? string.Empty : " — " + build.Note.Split('\n')[0]));
+            f.AddRange(build.Diagnostics.Where(d => d.Severity == "error").Take(10)
+                .Select(d => $"build: {d.Project ?? "?"}: {d.Code} {d.Message} ({Path.GetFileName(d.File ?? string.Empty)}:{d.Line})"));
+        }
+
+        foreach (var s in tests.Suites.Where(s => s.Status == StepStatus.Failed))
+        {
+            f.Add($"tests: {s.Project}: {s.Failed + s.Errors} failed" + (s.Note is null ? string.Empty : " — " + s.Note.Split('\n')[0]));
+            f.AddRange(s.Failures.Take(10).Select(x => $"tests: {x.Test}: {x.Message.Split('\n')[0]}"));
+        }
+
+        if (runtime.Status == StepStatus.Failed)
+        {
+            f.AddRange(runtime.Problems.Select(p => "runtime: " + p));
+        }
+
+        return f;
+    }
+
+    internal static IReadOnlyList<CapabilityCheck> Capabilities(RuntimeResult runtime)
+    {
+        var sensors = runtime.Components.Where(c => c.Component.StartsWith("sensor:", StringComparison.Ordinal)).ToList();
+        return
+        [
+            new("Service health", runtime.Status switch { StepStatus.Passed => "Verified", StepStatus.Failed => "Failed", _ => "NotRun" },
+                runtime.Status == StepStatus.NotRun ? string.Join("; ", runtime.Problems) : $"Overall {runtime.OverallHealth ?? "unknown"} from the launched process's own health report."),
+            new("Sensor availability", sensors.Count == 0 ? "NotRun" : "Reported",
+                sensors.Count == 0 ? "No sensor status received." : string.Join("; ", sensors.Select(s => $"{s.Component}={s.Status}"))),
+            new("Protection capability", "NotProtecting", "No detection pipeline consumes telemetry yet (roadmap M6). A passing build or healthy service is not protection."),
+            new("Graceful shutdown", "NotVerified", runtime.Shutdown),
+            new("EICAR detection", "UnitTestOnly", "EicarRule is tested in memory (DetectionTests); no end-to-end scan through the service exists yet."),
+            new("Static file inspection", "NotImplemented", "Planned with static detection (roadmap M4)."),
+            new("Behavioural detection", "NotImplemented", "Planned (roadmap M6)."),
+            new("Quarantine", "NotImplemented", "Planned (roadmap M7)."),
+            new("Restoration", "NotImplemented", "Planned (roadmap M7)."),
+            new("Telemetry loss detection", "NotImplemented", "Requires a controllable sensor and IPC; planned with the telemetry milestone."),
+            new("Ransomware detection (harmless fixtures)", "NotImplemented", "Planned (roadmap M8). Foundry will never run real malware."),
+        ];
+    }
+
+    private static string Describe(ChangeSet c) =>
+        c.Initial ? "initial snapshot" : $"{c.Added.Count} added, {c.Modified.Count} modified, {c.Deleted.Count} deleted since last successful build";
+
+    private static SourceSnapshot? LoadSnapshot(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), FoundryJson.Default.SourceSnapshot) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static void SaveSnapshot(string path, SourceSnapshot snapshot)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(snapshot, FoundryJson.Default.SourceSnapshot));
+        File.Move(temp, path, overwrite: true);
+    }
+}
+
+/// <summary>Cycle verdicts.</summary>
+internal static class Verdicts
+{
+    public const string Verified = "Verified";
+    public const string Failed = "Failed";
+    public const string Partial = "PassedPartial";
+
+    /// <summary>
+    /// Verified only when the build passed, a full (uncategorised) test run passed with at least one test,
+    /// and the launched service passed its runtime checks. Anything less is not eligible for last known-good.
+    /// </summary>
+    public static string Decide(BuildResult build, TestResult tests, RuntimeResult runtime, string? category)
+    {
+        if (build.Status != StepStatus.Passed || tests.Status == StepStatus.Failed || runtime.Status == StepStatus.Failed)
+        {
+            return Failed;
+        }
+
+        return category is null && tests.Status == StepStatus.Passed && runtime.Status == StepStatus.Passed ? Verified : Partial;
+    }
+}
+
+/// <summary>Source revision lookup.</summary>
+internal static class Git
+{
+    /// <summary>Short commit id, with <c>+dirty</c> when tracked files differ from it.</summary>
+    public static async Task<string> RevisionAsync(string root, CancellationToken ct)
+    {
+        var head = await ProcessRunner.RunAsync("git", ["rev-parse", "--short", "HEAD"], root, TimeSpan.FromSeconds(30), false, ct).ConfigureAwait(false);
+        if (head.ExitCode != 0)
+        {
+            return "unknown";
+        }
+
+        var status = await ProcessRunner.RunAsync("git", ["status", "--porcelain"], root, TimeSpan.FromSeconds(30), false, ct).ConfigureAwait(false);
+        return head.Output.Trim() + (status.ExitCode == 0 && status.Output.Trim().Length > 0 ? "+dirty" : string.Empty);
+    }
+}

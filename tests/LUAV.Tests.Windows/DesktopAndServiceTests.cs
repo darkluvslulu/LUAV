@@ -31,6 +31,7 @@ public sealed class DesktopShellTests
     }
 }
 
+[Trait("Category", "Security")]
 public sealed class ServiceOptionsTests
 {
     private readonly LuavServiceOptionsValidator _v = new();

@@ -22,8 +22,15 @@ jobs:
       # Same gates developers run locally; each outcome is recorded separately.
       - name: Foundry verify (restore, build, test, format, audit)
         run: dotnet run -c Release --project tools/LUAV.Foundry -- verify
+      # Full cycle: launches the built service and checks its own health report (no history on a fresh runner,
+      # so no regression baseline; sensor status depends on the runner's elevation and is recorded, not asserted).
+      - name: Foundry cycle (runtime verification)
+        shell: pwsh
+        run: ./tools/foundry.ps1 cycle --all
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: foundry-history
-          path: .foundry/history
+          path: |
+            .foundry/history
+            .foundry/report.html

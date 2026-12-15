@@ -6,6 +6,8 @@ using LUAV.Foundry;
 
 namespace LUAV.Tests.Unit;
 
+[Trait("Category", "Security")]
+[Trait("Category", "Regression")]
 public sealed class IpcProtocolTests
 {
     private static byte[] Json(string s) => Encoding.UTF8.GetBytes(s);
@@ -66,6 +68,7 @@ public sealed class FoundryTests
         Assert.True(File.Exists(Path.Combine(root, "LUAV.slnx")));
     }
 }
+[Trait("Category", "Regression")]
 public sealed class FoundryAuditGateTests
 {
     [Fact]

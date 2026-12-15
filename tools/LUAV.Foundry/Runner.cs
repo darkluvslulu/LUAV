@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text.Json.Serialization;
 
 namespace LUAV.Foundry;
 
@@ -68,7 +67,3 @@ internal static class Runner
         }
     }
 }
-
-[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(FoundryRun))]
-internal sealed partial class FoundryJson : JsonSerializerContext;

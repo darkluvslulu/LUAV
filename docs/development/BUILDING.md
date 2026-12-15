@@ -4,6 +4,7 @@ Requires the .NET 10 SDK (pinned by `global.json`). Windows 11 x64.
 
 | Task | Command |
 |---|---|
+| Verification cycle (build, tests, launch + health, perf, LKG) | `./tools/foundry.ps1 cycle` — see FOUNDRY.md |
 | All quality gates (what CI runs) | `dotnet run -c Release --project tools/LUAV.Foundry -- verify` |
 | Build only | `dotnet run -c Release --project tools/LUAV.Foundry -- build` |
 | Build + test | `dotnet run -c Release --project tools/LUAV.Foundry -- test` |
@@ -14,7 +15,7 @@ Requires the .NET 10 SDK (pinned by `global.json`). Windows 11 x64.
 
 Each Foundry run writes a record to `.foundry/history/` (git-ignored) with each gate's status, exit code and
 duration. Build/test success is recorded separately from application startup, runtime health and protection
-capability, which stay `NotEvaluated` until Foundry can query a running service (M3+).
+capability. The `verify` gates do not launch anything; `cycle` does (see `FOUNDRY.md`).
 
 ## Running locally
 

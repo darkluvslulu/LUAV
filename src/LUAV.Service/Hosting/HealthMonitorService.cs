@@ -16,6 +16,7 @@ internal sealed partial class HealthMonitorService(
     HealthAggregator aggregator,
     IHealthHistoryStore history,
     StorageHealth storage,
+    HealthSnapshotWriter snapshot,
     IOptions<LuavServiceOptions> options,
     TimeProvider time,
     ILogger<HealthMonitorService> log) : BackgroundService
@@ -57,6 +58,22 @@ internal sealed partial class HealthMonitorService(
             }
         }
 
+        if (snapshot.Enabled)
+        {
+            try
+            {
+                await snapshot.WriteAsync(report, ct).ConfigureAwait(false);
+            }
+            catch (IOException ex)
+            {
+                LogSnapshotFailed(log, ex);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                LogSnapshotFailed(log, ex);
+            }
+        }
+
         if (!storage.IsReady)
         {
             return; // Status is still logged; nothing is claimed as persisted.
@@ -83,6 +100,9 @@ internal sealed partial class HealthMonitorService(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Health {Component} -> {Status} ({Detail})")]
     private static partial void LogStatus(ILogger logger, string component, HealthStatus status, string detail);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to write health snapshot")]
+    private static partial void LogSnapshotFailed(ILogger logger, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Failed to persist health history")]
     private static partial void LogPersistFailed(ILogger logger, Exception ex);

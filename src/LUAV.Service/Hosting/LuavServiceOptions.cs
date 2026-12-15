@@ -20,6 +20,12 @@ public sealed class LuavServiceOptions
     /// <summary>Silence after which the process sensor is reported Stale.</summary>
     public int ProcessSensorStaleSeconds { get; set; } = 120;
 
+    /// <summary>
+    /// Optional absolute path of a health snapshot file rewritten on every health evaluation. Null (default) disables
+    /// it. Intended for LUAV Foundry runtime verification until the IPC health query exists.
+    /// </summary>
+    public string? HealthSnapshotPath { get; set; }
+
     /// <summary>Expanded, absolute data directory.</summary>
     public string ResolvedDataDirectory => Path.GetFullPath(Environment.ExpandEnvironmentVariables(DataDirectory));
 }
@@ -48,6 +54,11 @@ internal sealed class LuavServiceOptionsValidator : IValidateOptions<LuavService
         if (options.ProcessSensorStaleSeconds is < 10 or > 86400)
         {
             failures.Add("Luav:ProcessSensorStaleSeconds must be 10..86400.");
+        }
+
+        if (options.HealthSnapshotPath is { } snap && !Path.IsPathFullyQualified(snap))
+        {
+            failures.Add("Luav:HealthSnapshotPath must be an absolute path when set.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

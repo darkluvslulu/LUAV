@@ -7,6 +7,9 @@
 - **Renumbering note (M2):** the project owner's M2 instruction ("Solution foundation and engineering
   infrastructure") replaced the previously planned "M2 Verification baseline". Its unfinished items moved
   into M3 (live ETW, supply chain) and M3b (measurement). Later milestone numbers are unchanged.
+- **Renumbering note (M3/M4):** the owner's M3 instruction was **Foundry** (planned here as M9) and M4 is
+  **Windows telemetry / standard ETW**. The service IPC and installation work below (formerly "M3") is still
+  required before the desktop can show real state; it is kept below as "Service IPC and installation".
 
 ```mermaid
 flowchart LR
@@ -48,9 +51,17 @@ integrity check and hash-chained audit log, service host (DI, Serilog, validated
 Foundry quality gates used by CI. ADR-0014.
 **Not verified:** live ETW delivery (P1); service installed as a Windows service (only run as a console host).
 
+### M3 — Foundry v1 ✔ (2026-12-15)
+Verification cycle: content-hash change detection, project-graph affected set, incremental build with
+per-project error capture, xUnit XML test results with categories, service launch with identity-checked health
+report, CPU/memory/I/O sampling, regression detection, last-known-good preservation, JSON records, HTML
+dashboard, watch mode. ADR-0015, `docs/development/FOUNDRY.md`.
+**Not implemented:** graceful-stop verification, desktop runtime check, leak/hang detection, end-to-end
+security validation (EICAR through the service, quarantine, ransomware fixtures).
+
 ## Planned
 
-### M3 — Service IPC, installation and verification
+### Service IPC, installation and verification (formerly M3)
 - Live ETW verification (P1), recorded in an ADR-0002 amendment.
 - Install/uninstall as a Windows service with hardened service DACL and `%ProgramData%\LUAV` ACLs.
 - Named-pipe server per SERVICE_AND_IPC.md: DACL, client token authentication, allow-listed commands
@@ -77,7 +88,7 @@ Foundry quality gates used by CI. ADR-0014.
 - Code coverage on Microsoft Testing Platform re-established.
 
 **Acceptance criteria:** benchmark and resource baselines committed; no performance claim without them.
-### M4 — Static detection v1
+### Static detection v1 (formerly M4)
 - SHA-256, Authenticode/catalog verification, PE parsing (bounded), EICAR, YARA-X spike → integration
   (ADR required), on-demand scan command (Operate role), parser limits, fuzzing.
 
@@ -117,7 +128,7 @@ Canaries, rate/rename patterns, format validation, entropy deltas, recovery-inte
 **Acceptance:** benign encryptor simulator detected before N% of corpus modified (N recorded, not
 promised); FP rate measured on build/sync/backup workloads and published.
 
-### M9 — Foundry v1
+### M9 — Foundry v2 (runtime security validation)
 Build/test/start/runtime-health/protection-capability recorded as separate outcomes; history;
 last-known-good; benchmark regression comparison.
 **Acceptance:** a deliberately broken sensor produces "Built ✔, Tests ✔, Started ✔, Protection ✘".

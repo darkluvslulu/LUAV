@@ -45,3 +45,55 @@ internal static class GateCatalog
         _ => [],
     };
 }
+/// <summary>Runs a fixed gate sequence (CI entry point) and records it.</summary>
+internal static class Gates
+{
+    public static async Task<int> RunAsync(string command, string root)
+    {
+        var gates = GateCatalog.For(command);
+        if (gates.Count == 0)
+        {
+            Console.Error.WriteLine($"unknown command '{command}'");
+            return 2;
+        }
+
+        var started = DateTimeOffset.UtcNow;
+        var results = new List<GateResult>();
+        var failed = false;
+        foreach (var gate in gates)
+        {
+            if (failed)
+            {
+                results.Add(new GateResult(gate.Name, GateStatus.NotRun, null, 0, string.Join(' ', gate.Arguments)));
+                continue;
+            }
+
+            Console.WriteLine($"── {gate.Name}: dotnet {string.Join(' ', gate.Arguments)}");
+            var result = await Runner.RunAsync(gate, root).ConfigureAwait(false);
+            results.Add(result);
+            failed = result.Status != GateStatus.Passed;
+        }
+
+        var run = new FoundryRun(
+            started,
+            await Runner.GitCommitAsync(root).ConfigureAwait(false),
+            results,
+            ApplicationStartup: "NotEvaluated (use 'cycle')",
+            RuntimeHealth: "NotEvaluated (use 'cycle')",
+            ProtectionCapability: "NotEvaluated");
+
+        var historyDir = Path.Combine(root, ".foundry", "history");
+        Directory.CreateDirectory(historyDir);
+        var file = Path.Combine(historyDir, $"gates-{started:yyyyMMdd-HHmmss}-{command}.json");
+        await File.WriteAllTextAsync(file, System.Text.Json.JsonSerializer.Serialize(run, FoundryJson.Default.FoundryRun)).ConfigureAwait(false);
+
+        Console.WriteLine();
+        foreach (var r in results)
+        {
+            Console.WriteLine($"{r.Name,-8} {r.Status,-7} {(r.ExitCode is { } c ? $"exit {c}" : "-"),-8} {r.Seconds,6:F1}s");
+        }
+
+        Console.WriteLine($"record   {Path.GetRelativePath(root, file)}");
+        return results.All(r => r.Status == GateStatus.Passed) ? 0 : 1;
+    }
+}

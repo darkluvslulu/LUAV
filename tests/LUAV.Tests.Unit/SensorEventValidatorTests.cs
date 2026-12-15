@@ -2,6 +2,7 @@ using LUAV.Domain.Telemetry;
 
 namespace LUAV.Tests.Unit;
 
+[Trait("Category", "Security")]
 public sealed class SensorEventValidatorTests
 {
     private static readonly DateTimeOffset Now = TestEvents.T0.AddMinutes(10);

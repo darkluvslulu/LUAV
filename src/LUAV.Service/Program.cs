@@ -56,6 +56,7 @@ builder.Services.AddSingleton<ProcessLineageTracker>();
 builder.Services.AddSingleton<IHealthContributor>(sp => sp.GetRequiredService<SensorRegistry>());
 builder.Services.AddSingleton<IHealthContributor>(sp => sp.GetRequiredService<StorageHealth>());
 builder.Services.AddSingleton<HealthAggregator>();
+builder.Services.AddSingleton(sp => new HealthSnapshotWriter(sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value.HealthSnapshotPath));
 
 // Order matters: storage first, then sensors, then health.
 builder.Services.AddHostedService<LifecycleService>();

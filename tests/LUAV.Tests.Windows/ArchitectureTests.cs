@@ -6,6 +6,7 @@ namespace LUAV.Tests.Windows;
 /// Enforces docs/architecture/DEPENDENCY_MAP.md over the assemblies' actual references.
 /// Engine assemblies use an allow-list; the desktop uses a deny-list of privileged assemblies.
 /// </summary>
+[Trait("Category", "Security")]
 public sealed class ArchitectureTests
 {
     private static readonly string[] Bcl = ["System", "Microsoft.Win32.Primitives", "netstandard", "mscorlib"];

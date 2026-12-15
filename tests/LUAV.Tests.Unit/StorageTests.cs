@@ -8,6 +8,7 @@ using Microsoft.Data.Sqlite;
 
 namespace LUAV.Tests.Unit;
 
+[Trait("Category", "Security")]
 public sealed class StorageTests : IAsyncLifetime
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("luav-db-").FullName;
