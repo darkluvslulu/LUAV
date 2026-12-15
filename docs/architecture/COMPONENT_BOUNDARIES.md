@@ -1,5 +1,7 @@
 # LUAV — Component Boundaries
 
+> **Superseded** by [DEPENDENCY_MAP.md](DEPENDENCY_MAP.md) (M1) for the dependency graph. The M0 audit findings below remain valid.
+
 - Status: Draft (M0), 2026-12-15
 - Rule: **create a project only when it has real code and a reason to be separate** (privilege,
   platform, dependency isolation, or independent testability).

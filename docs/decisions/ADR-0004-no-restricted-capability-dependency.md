@@ -22,3 +22,10 @@ requirements (exact current criteria: to be verified, risk register R5–R11). L
 
 - LUAV cannot currently protect itself from administrator-level termination; this is surfaced in the UI.
 - Some telemetry (e.g. ETW-TI memory events) is unavailable; memory-attack detection will be weaker.
+
+## Amendment (M1, 2026-12-15): gating model
+
+Restricted capabilities are represented in code through `IEventSource.EvaluateCapability()` returning
+`SensorCapability(Unavailable, Requirement, Reason)`, e.g. `Requirement = "AM-PPL (MVI membership)"`.
+A gated provider class may exist only when it contains a real implementation usable once eligibility is
+obtained; until then the capability is documented here and in the risk register, not stubbed in code.

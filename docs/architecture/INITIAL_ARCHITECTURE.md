@@ -1,5 +1,7 @@
 # LUAV — Initial Architecture
 
+> **Superseded** by [ARCHITECTURE.md](ARCHITECTURE.md) (M1). Kept as the M0 snapshot.
+
 - Status: Draft (M0)
 - Date: 2026-12-15
 - Scope: target architecture. Sections are tagged **[Exists]**, **[Partial]** or **[Planned]**.

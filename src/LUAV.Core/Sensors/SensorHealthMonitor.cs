@@ -15,6 +15,7 @@ public sealed class SensorHealthMonitor : ISensorHealth
     private DateTimeOffset _startedAt;
     private long _eventCount;
     private long _droppedEvents;
+    private long? _lostEvents;
     private string? _reason;
 
     /// <summary>Creates a monitor.</summary>
@@ -41,6 +42,11 @@ public sealed class SensorHealthMonitor : ISensorHealth
     {
         lock (_gate)
         {
+            if (_baseState is SensorHealthState.Unavailable)
+            {
+                return; // Unavailable is terminal: prerequisites do not appear by restarting.
+            }
+
             _baseState = SensorHealthState.Starting;
             _startedAt = _time.GetUtcNow();
             _reason = null;
@@ -73,6 +79,16 @@ public sealed class SensorHealthMonitor : ISensorHealth
         }
     }
 
+    /// <summary>Sets the total events the underlying provider reports as lost (cumulative).</summary>
+    public void SetProviderLost(long total)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(total);
+        lock (_gate)
+        {
+            _lostEvents = total;
+        }
+    }
+
     /// <summary>Marks the provider as unable to run here.</summary>
     public void MarkUnavailable(string reason) => SetTerminal(SensorHealthState.Unavailable, reason);
 
@@ -101,7 +117,7 @@ public sealed class SensorHealthMonitor : ISensorHealth
                 reason = $"No events for {(now - since).TotalSeconds:F0}s (limit {StaleAfter.TotalSeconds:F0}s).";
             }
 
-            return new SensorHealthReport(SourceId, state, _lastEventAt, _eventCount, _droppedEvents, reason);
+            return new SensorHealthReport(SourceId, state, _lastEventAt, _eventCount, _droppedEvents, _lostEvents, reason);
         }
     }
 

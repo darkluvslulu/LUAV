@@ -41,26 +41,26 @@ public sealed class ProcessLineageTracker
     /// <summary>Live entries evicted because the bound was reached (a sign of missed stop events).</summary>
     public long EvictedLive { get; private set; }
 
-    /// <summary>Applies an event. Non-process events and unknown actions are ignored.</summary>
+    /// <summary>Applies an event. Non-process events are ignored.</summary>
     public void Apply(SensorEvent e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        if (e.Kind != SensorEventKind.Process || e.ProcessId is not { } pid)
+        if (e is not ProcessEvent pe || pe.Process is not { } subject)
         {
             return;
         }
+
+        var pid = subject.ProcessId;
 
         lock (_gate)
         {
             switch (e.Action)
             {
-                case "start":
-                    Start(pid, e);
+                case EventAction.ProcessStart:
+                    Start(pid, subject.StartTime ?? pe.Timestamp, pe);
                     break;
-                case "stop":
-                    Stop(pid, e.Timestamp);
-                    break;
-                default:
+                case EventAction.ProcessStop:
+                    Stop(pid, pe.Timestamp);
                     break;
             }
         }
@@ -94,7 +94,7 @@ public sealed class ProcessLineageTracker
         return result;
     }
 
-    private void Start(int pid, SensorEvent e)
+    private void Start(int pid, DateTimeOffset startedAt, ProcessEvent e)
     {
         if (_live.TryGetValue(pid, out var previous))
         {
@@ -103,12 +103,12 @@ public sealed class ProcessLineageTracker
         }
 
         ProcessNode? parent = null;
-        if (e.ParentProcessId is { } ppid && _live.TryGetValue(ppid, out var candidate) && candidate.StartedAt <= e.Timestamp)
+        if (e.Parent is { } p && _live.TryGetValue(p.ProcessId, out var candidate) && candidate.StartedAt <= startedAt)
         {
             parent = candidate;
         }
 
-        var node = new ProcessNode(pid, e.ParentProcessId, parent, e.Target, e.Timestamp);
+        var node = new ProcessNode(pid, e.Parent?.ProcessId, parent, e.ImagePath, startedAt);
         _live[pid] = node;
         _liveIndex[node] = _liveOrder.AddLast(node);
 

@@ -102,6 +102,24 @@ public sealed class SensorHealthMonitorTests
     }
 
     [Fact]
+    public void Restart_does_not_clear_unavailable()
+    {
+        var (m, _) = Create();
+        m.MarkUnavailable("Requires admin");
+        m.MarkStarted();
+        Assert.Equal(SensorHealthState.Unavailable, m.GetHealth().State);
+    }
+
+    [Fact]
+    public void Provider_loss_is_null_until_reported()
+    {
+        var (m, _) = Create();
+        Assert.Null(m.GetHealth().LostEvents);
+        m.SetProviderLost(7);
+        Assert.Equal(7, m.GetHealth().LostEvents);
+    }
+
+    [Fact]
     public void Dropped_events_are_reported()
     {
         var (m, _) = Create();

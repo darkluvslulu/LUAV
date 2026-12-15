@@ -5,13 +5,11 @@ namespace LUAV.Tests;
 
 public sealed class ProcessLineageTrackerTests
 {
-    private static readonly DateTimeOffset T0 = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset T0 = TestEvents.T0;
 
-    private static SensorEvent Start(int pid, int? ppid, string image, int sec) =>
-        new(SensorEventKind.Process, T0.AddSeconds(sec), "test", pid, "start", image, ppid);
+    private static ProcessEvent Start(int pid, int? ppid, string image, int sec) => TestEvents.Start(pid, ppid, image, sec);
 
-    private static SensorEvent Stop(int pid, int sec) =>
-        new(SensorEventKind.Process, T0.AddSeconds(sec), "test", pid, "stop", null);
+    private static ProcessEvent Stop(int pid, int sec) => TestEvents.Stop(pid, sec);
 
     [Fact]
     public void Builds_ancestry_chain()
@@ -82,7 +80,17 @@ public sealed class ProcessLineageTrackerTests
     public void Non_process_events_are_ignored()
     {
         var t = new ProcessLineageTracker();
-        t.Apply(new SensorEvent(SensorEventKind.File, T0, "test", 1, "start", "x"));
+        t.Apply(new FileEvent
+        {
+            EventId = Guid.CreateVersion7(),
+            SourceId = "test",
+            Sequence = 1,
+            Timestamp = T0,
+            ReceivedAt = T0,
+            Action = EventAction.FileCreate,
+            Process = new ProcessIdentity(1, null),
+            Path = "x",
+        });
         Assert.Equal(0, t.LiveCount);
     }
 }

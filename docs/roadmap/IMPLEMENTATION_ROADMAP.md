@@ -1,61 +1,122 @@
-# LUAV — Implementation Roadmap
+# LUAV Implementation Roadmap
 
-- Status: Draft (M0), 2026-12-15. Milestones are ordered by dependency; each ends with build, tests,
-  analysers, dependency audit and an honest status report. Exit criteria are evidence, not intent.
+- Status: Accepted (M1), 2026-12-15. Supersedes the M0 draft.
+- Every milestone ends with: build (warnings as errors), all tests, analysers, dependency audit, updated
+  docs/ADRs, and a report listing what was **verified** vs **not verified**. Acceptance criteria are
+  evidence; a criterion that could not be checked is reported as open, not met.
 
-Note: work labelled "milestones 1–3" in the early git history (foundation, ETW process sensor, lineage)
-pre-dates this roadmap and is captured as the **M0 baseline** below.
+```mermaid
+flowchart LR
+  M0[M0 Discovery ✔] --> M1[M1 Architecture ✔]
+  M1 --> M2[M2 Verification baseline]
+  M2 --> M3[M3 Service + IPC + Storage]
+  M3 --> M4[M4 Static detection]
+  M3 --> M5[M5 Desktop UI]
+  M4 --> M6[M6 Pipeline + behaviour]
+  M6 --> M7[M7 Quarantine + response]
+  M6 --> M8[M8 Ransomware]
+  M3 --> M9[M9 Foundry]
+```
 
-## M0 baseline — Done (verified 2026-12-15)
+## Prerequisites (outside the code)
 
-Foundation build policy, CI, sensor contracts, health monitor, ETW Kernel-Process provider, path
-conversion, lineage tracker, 26 passing unit tests, CI green on GitHub.
-**Not verified:** live ETW delivery (needs elevated run).
+| ID | Prerequisite | Needed by | Owner |
+|---|---|---|---|
+| P1 | Elevated run of `tools/LUAV.Probe` on the dev host (or a VM) to verify live ETW | M2 | Project owner |
+| P2 | Disposable Windows 11 VM (Hyper-V) with snapshot, for admin/integration/security tests | M2+ | Project owner |
+| P3 | Decision: keep detection rules/thresholds public or in a private repo (risk R23) | M4/M6 | Project owner |
+| P4 | Code-signing route (Artifact Signing / certificate) and budget (risk R11) | M3 (client verification), release | Project owner |
+| P5 | Elevated CI runner or VM runner for `RequiresAdmin` tests | M2/M3 | Project owner |
 
-## M1 — Sensor reliability and supply-chain hygiene
+## Completed
 
-- Verify live ETW delivery (elevated probe + admin integration test).
-- Capture ETW `EventsLost`; stale-session cleanup on start.
-- Closed vocabulary for `SensorEvent.Action`.
-- NuGet lock files + locked restore; SHA-pinned Actions; Dependabot.
-- Split tests into unit vs Windows/admin integration.
-- Exit: live events observed and recorded; loss/drop counters visible; CI reproducible.
+### M0 — Discovery ✔ (2026-12-15)
+Environment and repo audit, initial architecture, risk register, ADR structure.
 
-## M2 — Measurement before features
+### M1 — Architecture and threat model ✔ (2026-12-15)
+Authoritative architecture, dependency map with enforced architecture tests, sensor contracts v1
+implemented (typed events, identity, sequence, capability, loss), pipeline/service/IPC design,
+attack-technique threat model, ADRs 0005–0013.
+**Not verified:** live ETW delivery (P1).
 
-- BenchmarkDotNet project for normaliser, lineage, health monitor.
-- Resource sampler (CPU/RAM/IO) for the probe/service process; baseline recorded.
-- Exit: published baseline numbers; R14/R15 resolved by data.
+## Planned
 
-## M3 — Service and secure IPC
+### M2 — Verification baseline
+Scope: prove what exists works and is measurable; tighten supply chain.
+- Live ETW verification (needs P1), recorded in an ADR-0002 amendment.
+- Split tests: `LUAV.Tests.Unit` (net10.0) and `LUAV.Tests.Windows` (`RequiresAdmin` trait); xUnit v3.
+- NuGet lock files + locked restore in CI; Actions pinned by SHA; Dependabot (nuget, github-actions).
+- `bench/LUAV.Benchmarks` (BenchmarkDotNet): normaliser, lineage tracker, health monitor.
+- Stress harness: N process starts/s in VM; measure drops, ETW loss, backlog.
+- Native AOT feasibility check for the probe (TraceEvent compatibility).
 
-- `LUAV.Service` (Windows service), `LUAV.Contracts`, named-pipe server with DACL + client
-  authentication, audit log, `LUAV.Storage` (SQLite) for events/audit.
-- Security review of IPC (threat model T1, T2, T6, T11).
-- Exit: service installs/runs, reports sensor health over IPC; IPC negative tests (unauthorised client,
-  oversized message, malformed JSON) pass.
+**Acceptance criteria**
+1. Elevated probe shows ≥1 real `ProcessStart` with resolved `C:\` path and lineage, `Health: Healthy` — or an ADR records why not.
+2. CI restore uses lock files; all Actions pinned to commit SHAs; Dependabot config present.
+3. Unit tests run on hosted CI; Windows tests are skipped there **with a visible reason**.
+4. Benchmark results committed (throughput, allocations) for the three components.
+5. Stress test result recorded: events/s at which drops or ETW loss begin.
 
-## M4 — Static detection v1
+### M3 — Service, IPC and storage
+- `LUAV.Service`, `LUAV.Contracts`, `LUAV.Windows`, `LUAV.Storage` per DEPENDENCY_MAP.
+- Named-pipe server per SERVICE_AND_IPC.md: DACL, client token authentication, allow-listed commands
+  (`GetStatus`, `GetSensorHealth` only at first), audit log with hash chain.
+- Event store with size cap; sensor health exposed over IPC.
 
-- SHA-256 hashing, Authenticode/catalog verification, PE header parsing, EICAR detection,
-  YARA-X spike → integration, on-demand scan via IPC, size/time limits, fuzzing of parsers.
-- Exit: EICAR and fixture corpus detected; clean corpus produces zero findings.
+**Acceptance criteria**
+1. Service installs, starts, stops via `sc`; runs sensors; survives sensor failure (reports Faulted).
+2. IPC negative tests pass: non-interactive/network caller denied; oversize, malformed, unknown-command,
+   unknown-property requests rejected and audited.
+3. Audit chain verification detects a modified row (test).
+4. Pipe-squatting test: client refuses a server that is not the LUAV service.
+5. Idle service CPU and private bytes measured and recorded (no target enforced yet).
+6. Security review notes for T1, T2, T6, T11 recorded.
 
-## M5 — Desktop UI v1
+### M4 — Static detection v1
+- SHA-256, Authenticode/catalog verification, PE parsing (bounded), EICAR, YARA-X spike → integration
+  (ADR required), on-demand scan command (Operate role), parser limits, fuzzing.
 
-- Avalonia spike (net10.0 compatibility), then Overview + Protection + Scanning bound to real IPC state.
-- Exit: every control works or is visibly unavailable; UI survives service stop.
+**Acceptance criteria**
+1. EICAR (file and in a zip) detected; findings carry evidence (hash, rule id).
+2. Clean corpus (≥1,000 files from a fresh Windows install + common apps) → 0 malicious findings.
+3. Fuzzing campaign for PE parser runs ≥1 h without crash; limits enforced (size/time).
+4. Scan of a path containing a junction does not follow it into protected locations.
 
-## M6 — Behavioural rules v1 and Intelligence
+### M5 — Desktop UI v1
+- Avalonia spike (ADR-0006 verification), then Overview, Protection, Scanning bound to IPC.
 
-- More sensors (file, registry, network, event log), rule format, findings/verdict model with evidence
-  and explanation, first lineage rules (Office → script host etc.) with FP corpus.
+**Acceptance criteria**
+1. Spike report: net10.0 build, Windows 11 blur, memory footprint, screen reader smoke test.
+2. Every visible control performs a real IPC action or is rendered disabled with a reason.
+3. Stopping the service makes the UI show "Service unavailable" within 5 s; no stale "Protected" state.
+4. ViewModel unit tests with a fake `IProtectionClient`.
 
-## M7 — Quarantine and graduated response
+### M6 — Detection pipeline and behaviour v1
+- Validation, enrichment (signer, path class), correlation, first rule set (Office/browser → script host,
+  LOLBin patterns, recovery interference), findings/assessment/alerts, evidence pinning.
+- More providers: Kernel-File, Kernel-Registry, Event Log (4688 command lines, 7045, 1102).
 
-## M8 — Ransomware defence (multi-signal), FP measurement on clean workloads
+**Acceptance criteria**
+1. Each rule has fixture tests (fires) and FP tests (does not fire on corpus).
+2. Every alert lists contributing findings and evidence event ids that exist in storage.
+3. Rule exception isolation test: a throwing rule is disabled, others continue, health shows it.
+4. Per-stage throughput/latency benchmarks recorded.
 
-## M9 — Foundry v1 (build/test/run/health/benchmark history, last-known-good)
+### M7 — Quarantine and graduated response
+Encrypted quarantine, admin-only audited restore, suspend → terminate policy (default off).
+**Acceptance:** quarantine/restore round-trip preserves hash and ACL; response off by default; every
+action audited; restore refuses changed destination.
 
-Later: network/web protection, threat intel feeds, exploit/integrity monitoring, WSL research,
-signing and MVI eligibility work.
+### M8 — Ransomware defence
+Canaries, rate/rename patterns, format validation, entropy deltas, recovery-interference signals.
+**Acceptance:** benign encryptor simulator detected before N% of corpus modified (N recorded, not
+promised); FP rate measured on build/sync/backup workloads and published.
+
+### M9 — Foundry v1
+Build/test/start/runtime-health/protection-capability recorded as separate outcomes; history;
+last-known-good; benchmark regression comparison.
+**Acceptance:** a deliberately broken sensor produces "Built ✔, Tests ✔, Started ✔, Protection ✘".
+
+## Later
+Network/web protection, threat-intel feeds, memory scanning research, exploit/integrity monitoring,
+WSL visibility research, signing + MVI eligibility.

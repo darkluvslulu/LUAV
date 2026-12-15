@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Runtime.Versioning;
 using System.Threading.Channels;
 using LUAV.Core.Sensors;
 using LUAV.Domain.Telemetry;
@@ -15,16 +14,27 @@ namespace LUAV.Sensor.Providers.Etw;
 /// ETW provider. Requires administrator rights; without them it reports
 /// <see cref="SensorHealthState.Unavailable"/> and yields no events.
 /// </summary>
-[SupportedOSPlatform("windows")]
-public sealed class EtwProcessEventSource : IEventSource, ISensorHealth
+public sealed class EtwProcessEventSource : IEventSource
 {
     /// <summary>Provider identifier.</summary>
     public const string Id = "etw.kernel-process";
+
+    /// <summary>
+    /// Fixed ETW session name. Re-using a fixed name means a session orphaned by a crash is replaced on
+    /// the next start instead of leaking (ETW sessions are a limited system-wide resource).
+    /// </summary>
+    public const string SessionName = "LUAV-KernelProcess";
+
+    private const string Requirement = "Administrator (standard ETW kernel provider)";
 
     private readonly SensorHealthMonitor _health;
     private readonly Func<bool> _isElevated;
     private readonly int _capacity;
     private readonly DevicePathConverter? _paths;
+    private readonly TimeProvider _time;
+    private readonly KernelProcessNormalizer _normalizer = new();
+    private TraceEventSession? _session;
+    private long _sequence;
 
     /// <summary>Creates the source.</summary>
     /// <param name="staleAfter">Silence after which visibility is reported lost. Default 2 minutes.</param>
@@ -42,8 +52,9 @@ public sealed class EtwProcessEventSource : IEventSource, ISensorHealth
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 16);
         _capacity = capacity;
         _paths = paths;
+        _time = time ?? TimeProvider.System;
         _isElevated = isElevated ?? (() => TraceEventSession.IsElevated() == true);
-        _health = new SensorHealthMonitor(Id, staleAfter ?? TimeSpan.FromMinutes(2), time);
+        _health = new SensorHealthMonitor(Id, staleAfter ?? TimeSpan.FromMinutes(2), _time);
     }
 
     /// <inheritdoc />
@@ -53,15 +64,36 @@ public sealed class EtwProcessEventSource : IEventSource, ISensorHealth
     public IReadOnlySet<SensorEventKind> Kinds { get; } = new HashSet<SensorEventKind> { SensorEventKind.Process };
 
     /// <inheritdoc />
-    public SensorHealthReport GetHealth() => _health.GetHealth();
+    public SensorCapability EvaluateCapability() => _isElevated()
+        ? new SensorCapability(CapabilityAvailability.Available, Requirement)
+        : new SensorCapability(CapabilityAvailability.Unavailable, Requirement, "Kernel-Process ETW session requires administrator rights.");
+
+    /// <inheritdoc />
+    public SensorHealthReport GetHealth()
+    {
+        if (Volatile.Read(ref _session) is { } s)
+        {
+            try
+            {
+                _health.SetProviderLost(s.EventsLost);
+            }
+            catch (ObjectDisposedException)
+            {
+                // Session closed between read and query; last known value stands.
+            }
+        }
+
+        return _health.GetHealth();
+    }
 
     /// <inheritdoc />
     public async IAsyncEnumerable<SensorEvent> ReadEventsAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        if (!_isElevated())
+        var capability = EvaluateCapability();
+        if (capability.Availability != CapabilityAvailability.Available)
         {
-            _health.MarkUnavailable("Kernel-Process ETW session requires administrator rights.");
+            _health.MarkUnavailable(capability.Reason ?? capability.Requirement);
             yield break;
         }
 
@@ -72,11 +104,11 @@ public sealed class EtwProcessEventSource : IEventSource, ISensorHealth
             FullMode = BoundedChannelFullMode.Wait, // TryWrite fails when full; drops are counted below.
         });
 
-        var sessionName = $"LUAV-KernelProcess-{Environment.ProcessId}";
         TraceEventSession session;
         try
         {
-            session = new TraceEventSession(sessionName) { StopOnDispose = true };
+            // Default options replace an existing session of the same name (orphan cleanup).
+            session = new TraceEventSession(SessionName) { StopOnDispose = true };
             session.EnableProvider(KernelProcessNormalizer.ProviderId, TraceEventLevel.Informational, KernelProcessNormalizer.ProcessKeyword);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Runtime.InteropServices.COMException or InvalidOperationException)
@@ -85,6 +117,8 @@ public sealed class EtwProcessEventSource : IEventSource, ISensorHealth
             yield break;
         }
 
+        Volatile.Write(ref _session, session);
+
         session.Source.Dynamic.All += data =>
         {
             if (data.ProviderGuid != KernelProcessNormalizer.ProviderId)
@@ -92,19 +126,21 @@ public sealed class EtwProcessEventSource : IEventSource, ISensorHealth
                 return;
             }
 
-            var evt = KernelProcessNormalizer.Normalize(
-                Id,
+            var raw = new KernelProcessRecord(
                 (int)data.ID,
                 new DateTimeOffset(data.TimeStamp.ToUniversalTime(), TimeSpan.Zero),
                 ReadInt(data, "ProcessID") ?? data.ProcessID,
+                ReadTime(data, "CreateTime"),
                 ReadInt(data, "ParentProcessID"),
                 ToDrivePath(data.PayloadByName("ImageName") as string));
 
-            if (evt is null)
+            var envelope = new EventEnvelope(Id, _sequence + 1, _time.GetUtcNow());
+            if (_normalizer.Normalize(raw, envelope) is not { } evt)
             {
                 return;
             }
 
+            _sequence++; // Consumed whether delivered or dropped, so drops appear as sequence gaps.
             if (channel.Writer.TryWrite(evt))
             {
                 _health.RecordEvent();
@@ -151,6 +187,8 @@ public sealed class EtwProcessEventSource : IEventSource, ISensorHealth
         }
         finally
         {
+            _health.SetProviderLost(session.EventsLost);
+            Volatile.Write(ref _session, null);
             session.Dispose();
             await pump.ConfigureAwait(false);
         }
@@ -162,6 +200,12 @@ public sealed class EtwProcessEventSource : IEventSource, ISensorHealth
     {
         int i => i,
         uint u when u <= int.MaxValue => (int)u,
+        _ => null,
+    };
+
+    private static DateTimeOffset? ReadTime(TraceEvent data, string name) => data.PayloadByName(name) switch
+    {
+        DateTime dt => new DateTimeOffset(dt.ToUniversalTime(), TimeSpan.Zero),
         _ => null,
     };
 }

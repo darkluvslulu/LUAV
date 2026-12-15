@@ -1,21 +1,97 @@
 namespace LUAV.Domain.Telemetry;
 
 /// <summary>
-/// A provider-independent telemetry event. Every sensor provider must normalise its native
-/// events into this shape so the detection engine never depends on a specific provider.
+/// Base of every normalised telemetry event. Providers convert native events into one of the derived
+/// types; the engine depends only on these types, never on a provider.
 /// </summary>
-/// <param name="Kind">Event category.</param>
-/// <param name="Timestamp">When the event occurred, as reported by the source.</param>
-/// <param name="SourceId">Identifier of the provider that produced the event.</param>
-/// <param name="ProcessId">Process the event is attributed to, if known.</param>
-/// <param name="Action">Normalised action, for example <c>start</c>, <c>create</c> or <c>connect</c>.</param>
-/// <param name="Target">The object acted on (path, key, address), if any.</param>
-/// <param name="ParentProcessId">Parent process, when the source reports one (process events).</param>
-public sealed record SensorEvent(
-    SensorEventKind Kind,
-    DateTimeOffset Timestamp,
-    string SourceId,
-    int? ProcessId,
-    string Action,
-    string? Target,
-    int? ParentProcessId = null);
+public abstract record SensorEvent
+{
+    /// <summary>Globally unique id (UUIDv7, time-ordered) used to reference the event as evidence.</summary>
+    public required Guid EventId { get; init; }
+
+    /// <summary>Provider that produced the event.</summary>
+    public required string SourceId { get; init; }
+
+    /// <summary>
+    /// Per-source monotonically increasing number assigned at normalisation. A gap downstream means events
+    /// were lost between the provider and the consumer.
+    /// </summary>
+    public required long Sequence { get; init; }
+
+    /// <summary>When the event occurred, as reported by the source (UTC).</summary>
+    public required DateTimeOffset Timestamp { get; init; }
+
+    /// <summary>When LUAV received the event (UTC). Large skew from <see cref="Timestamp"/> indicates backlog.</summary>
+    public required DateTimeOffset ReceivedAt { get; init; }
+
+    /// <summary>Normalised action.</summary>
+    public required EventAction Action { get; init; }
+
+    /// <summary>The process the event is attributed to (the actor), if known.</summary>
+    public ProcessIdentity? Process { get; init; }
+
+    /// <summary>
+    /// Optional provider-supplied correlation id (e.g. an activity id) linking related events.
+    /// Engine-level correlation is computed later and does not rely on this.
+    /// </summary>
+    public Guid? CorrelationId { get; init; }
+
+    /// <summary>Event category, derived from <see cref="Action"/>.</summary>
+    public SensorEventKind Kind => EventActions.KindOf(Action);
+}
+
+/// <summary>Process start/stop. <see cref="SensorEvent.Process"/> is the subject process.</summary>
+public sealed record ProcessEvent : SensorEvent
+{
+    /// <summary>Parent process; <see cref="ProcessIdentity.StartTime"/> is usually unknown at source.</summary>
+    public ProcessIdentity? Parent { get; init; }
+
+    /// <summary>Image path in drive-letter form where resolvable.</summary>
+    public string? ImagePath { get; init; }
+
+    /// <summary>Command line, if the provider supplies it.</summary>
+    public string? CommandLine { get; init; }
+}
+
+/// <summary>File system activity by <see cref="SensorEvent.Process"/>.</summary>
+public sealed record FileEvent : SensorEvent
+{
+    /// <summary>Affected path.</summary>
+    public required string Path { get; init; }
+
+    /// <summary>Destination path for renames.</summary>
+    public string? NewPath { get; init; }
+}
+
+/// <summary>Registry activity by <see cref="SensorEvent.Process"/>.</summary>
+public sealed record RegistryEvent : SensorEvent
+{
+    /// <summary>Full key path (e.g. <c>HKLM\SOFTWARE\...</c>).</summary>
+    public required string KeyPath { get; init; }
+
+    /// <summary>Value name, if the action concerns a value.</summary>
+    public string? ValueName { get; init; }
+}
+
+/// <summary>Transport protocol of a network event.</summary>
+public enum NetworkTransport
+{
+    /// <summary>TCP.</summary>
+    Tcp,
+
+    /// <summary>UDP.</summary>
+    Udp,
+}
+
+/// <summary>Network activity by <see cref="SensorEvent.Process"/>.</summary>
+public sealed record NetworkEvent : SensorEvent
+{
+    /// <summary>Transport.</summary>
+    public required NetworkTransport Transport { get; init; }
+
+    /// <summary>Local endpoint.</summary>
+    public required System.Net.IPEndPoint Local { get; init; }
+
+    /// <summary>Remote endpoint.</summary>
+    public required System.Net.IPEndPoint Remote { get; init; }
+}
