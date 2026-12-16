@@ -193,7 +193,7 @@ public sealed class ControlPipeServerTests : IAsyncLifetime
         var aggregator = new HealthAggregator([registry], TimeProvider.System);
         return new ControlPipeServer(
             new ControlPipeOptions { PipeName = pipe, ReadTimeout = readTimeout ?? TimeSpan.FromSeconds(5) },
-            new IpcRequestHandler(aggregator.Collect, registry),
+            new IpcRequestHandler(aggregator.Collect, registry, LUAV.Service.Ipc.ServiceSettingsReport.From(new LUAV.Service.Hosting.LuavServiceOptions { Inspection = { YaraLibraryPath = @"C:\x\yara_x_capi.dll" } })),
             sink,
             TimeProvider.System,
             NullLogger<ControlPipeServer>.Instance);
@@ -254,6 +254,17 @@ public sealed class ControlPipeServerTests : IAsyncLifetime
         Assert.NotEmpty(sensors.Sensors!); // the unavailable catalogue entries are listed, not hidden
         Assert.All(sensors.Sensors!, s => Assert.NotEqual("Healthy", s.State));
         Assert.Equal(2, _server.Served);
+    }
+
+    [Fact]
+    public async Task Serves_settings_read_only_to_an_interactive_caller()
+    {
+        SkipUnlessReadAllowed();
+        await using var client = await ConnectAsync();
+        var r = await ExchangeAsync(client, Request(IpcCommand.GetSettings));
+        Assert.Null(r.Error);
+        Assert.Contains(r.Settings!, s => s.Group == "Sensors" && s.Name == "File activity");
+        Assert.DoesNotContain(r.Settings!, s => s.Value.Contains(".dll", StringComparison.OrdinalIgnoreCase)); // library paths are never reported
     }
 
     [Theory]

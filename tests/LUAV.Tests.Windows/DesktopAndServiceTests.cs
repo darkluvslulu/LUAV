@@ -6,7 +6,7 @@ namespace LUAV.Tests.Windows;
 
 public sealed class DesktopShellTests
 {
-    private readonly ShellViewModel _shell = new(new BuildInfo());
+    private readonly ShellViewModel _shell = new(new BuildInfo(), preferences: new LUAV.Desktop.Services.PreferencesStore(Path.Combine(Path.GetTempPath(), $"luav-prefs-{Guid.NewGuid():N}.json")));
 
     [Fact]
     public void Has_the_ten_approved_sections_in_order() =>
@@ -15,8 +15,8 @@ public sealed class DesktopShellTests
             _shell.Sections.Select(s => s.Title));
 
     [Fact]
-    public void Every_section_except_overview_is_marked_not_implemented() =>
-        Assert.All(_shell.Sections.Skip(1), s =>
+    public void Every_section_except_overview_and_settings_is_marked_not_implemented() =>
+        Assert.All(_shell.Sections.Where(s => s.Title is not ("Overview" or "Settings")), s =>
         {
             Assert.True(s.IsPlanned);
             Assert.StartsWith("Not implemented", ((PlannedSectionViewModel)s.Page).Badge, StringComparison.Ordinal);

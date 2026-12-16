@@ -13,6 +13,9 @@ public enum IpcCommand
 
     /// <summary>Sensor statuses. Role: Read.</summary>
     GetSensors = 2,
+
+    /// <summary>The service's effective configuration (read-only; no paths or secrets beyond what an interactive user can already read). Role: Read.</summary>
+    GetSettings = 3,
 }
 
 /// <summary>A request from a client.</summary>
@@ -65,7 +68,15 @@ public sealed record ServerInfoDto(string Version, int ProcessId, DateTimeOffset
 /// <param name="Health">Payload for <see cref="IpcCommand.GetHealth"/>.</param>
 /// <param name="Sensors">Payload for <see cref="IpcCommand.GetSensors"/>.</param>
 /// <param name="Server">Answering service identity (set on every successful response).</param>
-public sealed record IpcResponse(int Version, Guid RequestId, IpcError? Error, HealthSnapshotDto? Health, IReadOnlyList<SensorDto>? Sensors = null, ServerInfoDto? Server = null);
+/// <param name="Settings">Effective service configuration (GetSettings only).</param>
+public sealed record IpcResponse(int Version, Guid RequestId, IpcError? Error, HealthSnapshotDto? Health, IReadOnlyList<SensorDto>? Sensors = null, ServerInfoDto? Server = null, IReadOnlyList<SettingDto>? Settings = null);
+
+/// <summary>One effective service setting, as the service is running with it.</summary>
+/// <param name="Group">Section heading.</param>
+/// <param name="Name">Setting name.</param>
+/// <param name="Value">Effective value.</param>
+/// <param name="Detail">Where it is managed and what it means.</param>
+public sealed record SettingDto(string Group, string Name, string Value, string Detail);
 
 /// <summary>Source-generated, strict JSON contract: unknown members are rejected, no polymorphism.</summary>
 [JsonSourceGenerationOptions(

@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LUAV.Desktop.ViewModels"
+             xmlns:ipc="using:LUAV.Contracts.Ipc"
+             x:Class="LUAV.Desktop.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <StackPanel Spacing="22">
+    <StackPanel Spacing="6">
+      <TextBlock Classes="eyebrow" Text="SETTINGS" />
+      <TextBlock Classes="h1" Text="Settings" />
+    </StackPanel>
+
+    <!-- Preferences this user can change: saved and applied immediately. -->
+    <Border Classes="card">
+      <StackPanel Spacing="14">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="h2" Text="App preferences" />
+          <Border Grid.Column="1" Classes="pill"><TextBlock Text="Editable" /></Border>
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="Status refresh" FontSize="13.5" />
+            <TextBlock Classes="muted" FontSize="12" Text="How often this app asks the LUAV service for health and sensor status." TextWrapping="Wrap" />
+          </StackPanel>
+          <ComboBox Grid.Column="1" MinWidth="150" Margin="16,0,0,0" ItemsSource="{Binding RefreshChoices}" SelectedItem="{Binding SelectedRefresh}" />
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="muted" FontSize="11" Text="{Binding PreferencesStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Margin="16,0,0,0" Content="Reset to defaults" Command="{Binding ResetPreferencesCommand}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- The service's real configuration, read live. Read-only: changes need an administrator. -->
+    <Border Classes="card">
+      <StackPanel Spacing="14">
+        <Grid ColumnDefinitions="*,Auto,Auto">
+          <TextBlock Classes="h2" Text="Service configuration" />
+          <Border Grid.Column="1" Classes="pill" Margin="0,0,10,0"><TextBlock Text="Read-only · administrator-managed" /></Border>
+          <Button Grid.Column="2" Content="Refresh" Command="{Binding LoadServiceSettingsCommand}" />
+        </Grid>
+        <TextBlock Classes="muted" FontSize="12" Text="{Binding ServiceStatus}" TextWrapping="Wrap" />
+        <ItemsControl ItemsSource="{Binding ServiceGroups}" IsVisible="{Binding HasServiceSettings}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:SettingGroup">
+              <StackPanel Spacing="10" Margin="0,6,0,8">
+                <TextBlock Classes="eyebrow" Text="{Binding Name}" />
+                <ItemsControl ItemsSource="{Binding Items}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="ipc:SettingDto">
+                      <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                        <StackPanel Spacing="2">
+                          <TextBlock Text="{Binding Name}" FontSize="13.5" />
+                          <TextBlock Classes="muted" FontSize="12" Text="{Binding Detail}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Foreground="{StaticResource AccentBrush}" FontSize="12" Text="{Binding Value}" VerticalAlignment="Top" Margin="16,0,0,0" TextWrapping="Wrap" MaxWidth="320" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="h2" Text="About this app" />
+        <TextBlock Classes="muted" FontSize="12" Text="{Binding Build.Version, StringFormat=Desktop build \{0\}}" />
+        <TextBlock Classes="muted" FontSize="12" Text="The app runs without administrator rights and never changes protection settings itself. Keep Microsoft Defender enabled." TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

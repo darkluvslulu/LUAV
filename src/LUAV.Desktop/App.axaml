@@ -11,5 +11,6 @@
   <Application.DataTemplates>
     <DataTemplate DataType="vm:OverviewViewModel"><v:OverviewView /></DataTemplate>
     <DataTemplate DataType="vm:PlannedSectionViewModel"><v:PlannedSectionView /></DataTemplate>
+    <DataTemplate DataType="vm:SettingsViewModel"><v:SettingsView /></DataTemplate>
   </Application.DataTemplates>
 </Application>

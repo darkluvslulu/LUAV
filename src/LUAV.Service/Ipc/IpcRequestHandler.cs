@@ -14,12 +14,15 @@ internal sealed class IpcRequestHandler
     private readonly Func<Domain.Health.HealthReport> _health;
     private readonly SensorRegistry _sensors;
     private readonly ServerInfoDto _server;
+    private readonly IReadOnlyList<SettingDto> _settings;
 
     /// <param name="health">Collects current health. A delegate, not the aggregator, because the aggregator includes
     /// the pipe server's own health and the pipe server depends on this handler (no construction cycle).</param>
     /// <param name="sensors">Sensor registry.</param>
-    public IpcRequestHandler(Func<Domain.Health.HealthReport> health, SensorRegistry sensors)
+    /// <param name="settings">Effective configuration, captured once at start (options are not reloaded at runtime).</param>
+    public IpcRequestHandler(Func<Domain.Health.HealthReport> health, SensorRegistry sensors, IReadOnlyList<SettingDto>? settings = null)
     {
+        _settings = settings ?? [];
         _health = health ?? throw new ArgumentNullException(nameof(health));
         _sensors = sensors ?? throw new ArgumentNullException(nameof(sensors));
         using var self = Process.GetCurrentProcess();
@@ -37,6 +40,7 @@ internal sealed class IpcRequestHandler
         {
             IpcCommand.GetHealth => new IpcResponse(IpcProtocol.Version, request.RequestId, null, IpcProtocol.ToDto(_health()), Server: _server),
             IpcCommand.GetSensors => new IpcResponse(IpcProtocol.Version, request.RequestId, null, null, Sensors(), _server),
+            IpcCommand.GetSettings => new IpcResponse(IpcProtocol.Version, request.RequestId, null, null, Server: _server, Settings: _settings),
             _ => Error(request.RequestId, "ipc.command", "Unknown command."),
         };
     }

@@ -32,7 +32,7 @@ internal enum ConnectionKind
 }
 
 /// <summary>Result of one status query.</summary>
-internal sealed record ServiceQueryResult(ConnectionKind Kind, string Detail, HealthSnapshotDto? Health = null, IReadOnlyList<SensorDto>? Sensors = null, ServerInfoDto? Server = null);
+internal sealed record ServiceQueryResult(ConnectionKind Kind, string Detail, HealthSnapshotDto? Health = null, IReadOnlyList<SensorDto>? Sensors = null, ServerInfoDto? Server = null, IReadOnlyList<SettingDto>? Settings = null);
 
 /// <summary>
 /// Desktop side of the control pipe. Before sending anything it checks that the process serving the pipe is the
@@ -105,10 +105,22 @@ internal sealed partial class ServiceClient(string pipeName, Func<ServiceState> 
                 return new(ConnectionKind.Error, $"The service refused the request ({err.Code}).");
             }
 
+            // GetSettings is newer than the other commands: an older service refuses it, which leaves settings unknown, not failed.
+            IReadOnlyList<SettingDto>? settings = null;
+            try
+            {
+                var s = await SendAsync(pipe, IpcCommand.GetSettings, ct).ConfigureAwait(false);
+                settings = s.Error is null ? s.Settings : null;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException)
+            {
+                settings = null; // an older service may drop the connection on an unknown command
+            }
+
             var detail = kind == ConnectionKind.Connected
                 ? "Connected to the LUAV service (identity verified with the Service Control Manager)."
                 : "Connected to a development LUAV.Service console host. Its identity is not verified.";
-            return new(kind, detail, health.Health, sensors.Sensors, health.Server);
+            return new(kind, detail, health.Health, sensors.Sensors, health.Server, settings);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or OperationCanceledException && !ct.IsCancellationRequested)
         {

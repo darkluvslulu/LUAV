@@ -34,6 +34,7 @@ internal static class IpcAuthorizer
     {
         IpcCommand.GetHealth => IpcRole.Read,
         IpcCommand.GetSensors => IpcRole.Read,
+        IpcCommand.GetSettings => IpcRole.Read,
         _ => null,
     };
 

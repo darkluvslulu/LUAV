@@ -34,13 +34,25 @@ internal sealed partial class OverviewViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Changes how often status is requested (from Settings). No effect without a service client.</summary>
+    public void SetRefreshInterval(TimeSpan interval)
+    {
+        if (_timer is not null)
+        {
+            _timer.Interval = interval;
+        }
+    }
+
+    /// <summary>Current refresh interval, or null without a service client.</summary>
+    public TimeSpan? RefreshInterval => _timer?.Interval;
+
     public BuildInfo Build { get; }
 
     public string ProtectionHeadline { get; } = "Not protecting";
 
     public string ProtectionDetail { get; } =
-        "LUAV is in early development. It observes process activity but no detection pipeline acts on it and no threats are blocked. " +
-        "Keep Microsoft Defender enabled.";
+        "LUAV is in early development. It observes process, file, registry, network and module activity and correlates it into alerts, " +
+        "but it does not block, quarantine or stop anything. Keep Microsoft Defender enabled.";
 
     public string ConnectionTitle { get; } = "Service connection";
 
@@ -65,12 +77,12 @@ internal sealed partial class OverviewViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<CapabilityRow> Capabilities { get; } =
     [
-        new("Process activity sensor (ETW)", "Implemented", "Live process start/stop with lineage and command line; needs the service running as LocalSystem."),
-        new("Service connection (named pipe)", "Implemented", "Read-only status. The desktop verifies the service's identity before sending anything."),
-        new("EICAR test-file detection", "Implemented in engine", "Not reachable from the desktop yet (scan commands are planned)."),
+        new("Activity sensors (ETW)", "Implemented", "Process, image-load, file, registry and network events; need the service running as LocalSystem."),
+        new("Static file inspection", "Implemented in service", "Hashing, PE analysis, Authenticode, archives and optional YARA-X. Not reachable from the desktop yet (scan commands are planned)."),
+        new("Intelligence and correlation", "Implemented in service", "Correlates activity with inspection results into saved alerts. The desktop cannot show alerts yet."),
+        new("Service connection (named pipe)", "Implemented", "Read-only status and settings. The desktop verifies the service's identity before sending anything."),
         new("Durable storage and audit log", "Implemented in service", "SQLite with migrations and a hash-chained audit log; IPC denials are audited."),
-        new("File, registry, network sensors", "Not implemented", "Planned M6 and later."),
-        new("Real-time blocking", "Not implemented", "No kernel driver; user-mode response planned M7."),
+        new("Real-time blocking and quarantine", "Not implemented", "No kernel driver; user-mode response and quarantine planned M7."),
         new("ETW Threat-Intelligence, Windows Security Center", "Unavailable", "Restricted to Microsoft Virus Initiative members (ADR-0004)."),
     ];
 

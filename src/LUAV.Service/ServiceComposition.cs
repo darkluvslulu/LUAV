@@ -95,7 +95,7 @@ internal static class ServiceComposition
 
         // Control pipe (desktop and tools). Read-only commands in this build.
         builder.Services.AddSingleton(sp => new ControlPipeOptions { PipeName = sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value.ControlPipeName });
-        builder.Services.AddSingleton(sp => new IpcRequestHandler(() => sp.GetRequiredService<HealthAggregator>().Collect(), sp.GetRequiredService<SensorRegistry>()));
+        builder.Services.AddSingleton(sp => new IpcRequestHandler(() => sp.GetRequiredService<HealthAggregator>().Collect(), sp.GetRequiredService<SensorRegistry>(), ServiceSettingsReport.From(sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value)));
         builder.Services.AddSingleton<IIpcAuditSink>(sp => new ThrottledAuditSink(sp.GetRequiredService<IAuditLog>(), () => sp.GetRequiredService<StorageHealth>().IsReady, sp.GetRequiredService<TimeProvider>()));
         builder.Services.AddSingleton<ControlPipeServer>();
         builder.Services.AddSingleton<IHealthContributor>(sp => sp.GetRequiredService<ControlPipeServer>());
