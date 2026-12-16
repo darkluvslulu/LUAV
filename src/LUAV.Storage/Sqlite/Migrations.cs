@@ -114,5 +114,97 @@ internal static class Migrations
             PRIMARY KEY (scan_id, ordinal)
         ) STRICT;
         """,
+
+        // v3 (M6): intelligence. Events are kept only when an alert or timeline refers to them; alerts keep an
+        // append-only history; evidence references resolve to rows in these tables or in inspections.
+        """
+        CREATE TABLE intel_processes(
+            instance_key TEXT PRIMARY KEY,
+            pid INTEGER NOT NULL CHECK (pid >= 0),
+            parent_key TEXT,
+            parent_observed INTEGER NOT NULL CHECK (parent_observed IN (0,1)),
+            image_path TEXT,
+            command_line TEXT CHECK (command_line IS NULL OR length(command_line) <= 4096),
+            user_sid TEXT,
+            started_at TEXT,
+            exited_at TEXT,
+            identity_uncertain INTEGER NOT NULL CHECK (identity_uncertain IN (0,1)),
+            image_sha256 TEXT CHECK (image_sha256 IS NULL OR length(image_sha256) = 64),
+            updated_at TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX ix_intel_processes_parent ON intel_processes(parent_key);
+        CREATE INDEX ix_intel_processes_sha256 ON intel_processes(image_sha256);
+
+        CREATE TABLE intel_events(
+            event_id TEXT PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            sequence INTEGER NOT NULL,
+            action TEXT NOT NULL,
+            ts TEXT NOT NULL,
+            received_at TEXT NOT NULL,
+            late INTEGER NOT NULL CHECK (late IN (0,1)),
+            process_key TEXT,
+            pid INTEGER,
+            subject TEXT NOT NULL,
+            detail TEXT
+        ) STRICT;
+        CREATE INDEX ix_intel_events_ts ON intel_events(ts);
+        CREATE INDEX ix_intel_events_process ON intel_events(process_key, ts);
+
+        CREATE TABLE intel_telemetry_gaps(
+            gap_id TEXT PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            at TEXT NOT NULL,
+            count INTEGER NOT NULL CHECK (count >= 0),
+            detail TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX ix_intel_gaps_at ON intel_telemetry_gaps(at);
+
+        CREATE TABLE intel_alerts(
+            alert_id TEXT PRIMARY KEY,
+            incident_key TEXT NOT NULL,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL,
+            status INTEGER NOT NULL CHECK (status BETWEEN 0 AND 4),
+            severity INTEGER NOT NULL CHECK (severity BETWEEN 0 AND 4),
+            confidence REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
+            completeness INTEGER NOT NULL CHECK (completeness BETWEEN 0 AND 2),
+            first_observed TEXT NOT NULL,
+            last_observed TEXT NOT NULL,
+            revision INTEGER NOT NULL CHECK (revision >= 1),
+            engine_version TEXT NOT NULL,
+            assessment_json TEXT NOT NULL,
+            subjects_json TEXT NOT NULL,
+            findings_json TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX ix_intel_alerts_incident ON intel_alerts(incident_key);
+        CREATE INDEX ix_intel_alerts_last ON intel_alerts(last_observed);
+
+        CREATE TABLE intel_alert_findings(
+            fingerprint TEXT PRIMARY KEY,
+            alert_id TEXT NOT NULL REFERENCES intel_alerts(alert_id) ON DELETE CASCADE,
+            rule_id TEXT NOT NULL,
+            observed_at TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX ix_intel_findings_alert ON intel_alert_findings(alert_id);
+
+        CREATE TABLE intel_alert_events(
+            alert_id TEXT NOT NULL REFERENCES intel_alerts(alert_id) ON DELETE CASCADE,
+            event_id TEXT NOT NULL REFERENCES intel_events(event_id),
+            PRIMARY KEY (alert_id, event_id)
+        ) STRICT;
+        CREATE INDEX ix_intel_alert_events_event ON intel_alert_events(event_id);
+
+        CREATE TABLE intel_alert_history(
+            alert_id TEXT NOT NULL REFERENCES intel_alerts(alert_id) ON DELETE CASCADE,
+            revision INTEGER NOT NULL,
+            at TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            change TEXT NOT NULL,
+            detail TEXT NOT NULL,
+            PRIMARY KEY (alert_id, revision, change)
+        ) STRICT;
+        """,
     ];
 }

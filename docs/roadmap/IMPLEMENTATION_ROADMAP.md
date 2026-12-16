@@ -148,6 +148,8 @@ campaign, a junction-into-protected-location test, and an on-demand scan command
 4. ViewModel unit tests with a fake `IProtectionClient`.
 
 ### M6 — Detection pipeline and behaviour v1
+**Status (2026-12-16):** implemented as the intelligence engine (ADR-0021, [INTELLIGENCE.md](../architecture/INTELLIGENCE.md)). Event Log provider not done; FP corpus measurement needs the VM (P2).
+
 - Validation, enrichment (signer, path class), correlation, first rule set (Office/browser → script host,
   LOLBin patterns, recovery interference), findings/assessment/alerts, evidence pinning.
 - More providers: Kernel-File, Kernel-Registry, Event Log (4688 command lines, 7045, 1102).

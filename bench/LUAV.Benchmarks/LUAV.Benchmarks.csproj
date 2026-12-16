@@ -13,6 +13,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\LUAV.Sensor.Providers\LUAV.Sensor.Providers.csproj" />
     <ProjectReference Include="..\..\src\LUAV.Detection\LUAV.Detection.csproj" />
+    <ProjectReference Include="..\..\src\LUAV.Intelligence\LUAV.Intelligence.csproj" />
+    <ProjectReference Include="..\..\src\LUAV.Storage\LUAV.Storage.csproj" />
     <Compile Include="..\..\tests\LUAV.Tests.Unit\Fixtures\PeBuilder.cs" Link="Fixtures\PeBuilder.cs" />
+    <Compile Include="..\..\tests\LUAV.Tests.Unit\Fixtures\IntelScenarios.cs" Link="Fixtures\IntelScenarios.cs" />
   </ItemGroup>
 </Project>

@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace LUAV.Foundry;
 
 /// <summary>Options for one verification cycle.</summary>
-internal sealed record CycleOptions(string Configuration, string? Category, bool Force, bool All, bool SkipRuntime, TimeSpan Observe, bool SkipTelemetry = false, int TelemetrySeconds = 20, bool SkipInspection = false);
+internal sealed record CycleOptions(string Configuration, string? Category, bool Force, bool All, bool SkipRuntime, TimeSpan Observe, bool SkipTelemetry = false, int TelemetrySeconds = 20, bool SkipInspection = false, bool SkipIntelligence = false);
 
 /// <summary>
 /// One verification cycle: detect changes, build what they affect, run tests, launch and check the
@@ -131,11 +131,20 @@ internal sealed class Cycle(string root)
             Console.WriteLine($"   inspection {inspection.Status} ({inspection.Fixtures.Count(f => f.Verified && f.Passed)}/{inspection.Fixtures.Count(f => f.Verified)} verified fixtures passed; engine {inspection.EngineVersion ?? "-"})");
         }
 
-        var metrics = Metrics(build, tests, runtime, telemetry, inspection);
+        // Intelligence (M6): deterministic synthetic scenarios against the real engine and store. Not real-world accuracy.
+        var intelligence = IntelligenceStageResult.NotRun(build.Status == StepStatus.Passed ? "Skipped by option." : "Build failed.");
+        if (build.Status == StepStatus.Passed && !o.SkipIntelligence)
+        {
+            Console.WriteLine("── intelligence running correlation scenarios");
+            intelligence = await IntelligenceVerifier.RunAsync(root, o.Configuration, Path.Combine(_foundry, "runs", id, "intelligence"), ct).ConfigureAwait(false);
+            Console.WriteLine($"   intelligence {intelligence.Status} ({intelligence.Scenarios.Count(s => s.Passed)}/{intelligence.Scenarios.Count} scenarios; engine {intelligence.EngineVersion ?? "-"})");
+        }
+
+        var metrics = Metrics(build, tests, runtime, telemetry, inspection, intelligence);
         var (records, _) = History.Load();
         var regressions = RegressionDetector.Detect(metrics, records.Where(r => r.Verdict == Verdicts.Verified).Select(r => r.Metrics));
-        var verdict = Verdicts.Decide(build, tests, runtime, o.Category, telemetry, inspection);
-        var failed = FailedChecks(build, tests, runtime, telemetry, inspection);
+        var verdict = Verdicts.Decide(build, tests, runtime, o.Category, telemetry, inspection, intelligence);
+        var failed = FailedChecks(build, tests, runtime, telemetry, inspection, intelligence);
 
         string? promoted = null;
         if (verdict == Verdicts.Verified)
@@ -161,20 +170,26 @@ internal sealed class Cycle(string root)
             runtime,
             metrics,
             regressions,
-            Capabilities(runtime, telemetry, inspection),
+            Capabilities(runtime, telemetry, inspection, intelligence),
             verdict,
             failed,
             promoted,
             telemetry,
-            inspection);
+            inspection,
+            intelligence);
         History.Save(record);
         SaveSnapshot(LastCycleState, current);
         return record;
     }
 
-    internal static IReadOnlyList<Metric> Metrics(BuildResult build, TestResult tests, RuntimeResult runtime, TelemetryResult? telemetry = null, InspectionStageResult? inspection = null)
+    internal static IReadOnlyList<Metric> Metrics(BuildResult build, TestResult tests, RuntimeResult runtime, TelemetryResult? telemetry = null, InspectionStageResult? inspection = null, IntelligenceStageResult? intelligence = null)
     {
         var m = new List<Metric>();
+        if (intelligence is { Status: StepStatus.Passed or StepStatus.Failed })
+        {
+            m.AddRange(intelligence.Measurements.Select(kv => new Metric(kv.Key, kv.Value, kv.Key.EndsWith("_ms", StringComparison.Ordinal) ? "ms" : kv.Key.EndsWith("_us", StringComparison.Ordinal) || kv.Key.EndsWith("_per_event", StringComparison.Ordinal) ? "us" : kv.Key.EndsWith("_mb", StringComparison.Ordinal) ? "MB" : kv.Key.EndsWith("_s", StringComparison.Ordinal) ? "s" : "count")));
+        }
+
         if (telemetry is { Status: StepStatus.Passed or StepStatus.Failed, Elevated: true })
         {
             if (telemetry.StopMs is { } stop)
@@ -239,9 +254,14 @@ internal sealed class Cycle(string root)
         return m;
     }
 
-    internal static IReadOnlyList<string> FailedChecks(BuildResult build, TestResult tests, RuntimeResult runtime, TelemetryResult? telemetry = null, InspectionStageResult? inspection = null)
+    internal static IReadOnlyList<string> FailedChecks(BuildResult build, TestResult tests, RuntimeResult runtime, TelemetryResult? telemetry = null, InspectionStageResult? inspection = null, IntelligenceStageResult? intelligence = null)
     {
         var f = new List<string>();
+        if (intelligence is { Status: StepStatus.Failed })
+        {
+            f.AddRange(intelligence.Problems.Select(p => "intelligence: " + p));
+        }
+
         if (telemetry is { Status: StepStatus.Failed })
         {
             f.AddRange(telemetry.Problems.Select(p => "telemetry: " + p));
@@ -273,7 +293,7 @@ internal sealed class Cycle(string root)
         return f;
     }
 
-    internal static IReadOnlyList<CapabilityCheck> Capabilities(RuntimeResult runtime, TelemetryResult? telemetry = null, InspectionStageResult? inspection = null)
+    internal static IReadOnlyList<CapabilityCheck> Capabilities(RuntimeResult runtime, TelemetryResult? telemetry = null, InspectionStageResult? inspection = null, IntelligenceStageResult? intelligence = null)
     {
         var sensors = runtime.Components.Where(c => c.Component.StartsWith("sensor:", StringComparison.Ordinal)).ToList();
         var t = telemetry ?? TelemetryResult.NotRun("Telemetry stage not run.");
@@ -285,7 +305,7 @@ internal sealed class Cycle(string root)
                 runtime.Status == StepStatus.NotRun ? string.Join("; ", runtime.Problems) : $"Overall {runtime.OverallHealth ?? "unknown"} from the launched process's own health report."),
             new("Sensor availability", sensors.Count == 0 ? "NotRun" : "Reported",
                 sensors.Count == 0 ? "No sensor status received." : string.Join("; ", sensors.Select(s => $"{s.Component}={s.Status}"))),
-            new("Protection capability", "NotProtecting", "No detection pipeline consumes telemetry yet (roadmap M6). A passing build or healthy service is not protection."),
+            new("Protection capability", "NotProtecting", "Telemetry is correlated into alerts (M6) but nothing is blocked, contained or quarantined. A passing build or healthy service is not protection."),
             new("Telemetry collection (real events from controlled actions)", tStatus, t.Status == StepStatus.Passed
                 ? string.Join("; ", t.Sensors.Select(s => $"{s.Id}: {s.Delivered} events")) + $"; {t.Exercise.Count(e => e.Observed)}/{t.Exercise.Count(e => e.Applicable)} controlled actions observed"
                 : string.Join("; ", t.Problems)),
@@ -301,7 +321,8 @@ internal sealed class Cycle(string root)
                 : $"{i.Fixtures.Count(x => x.Verified && x.Passed)}/{i.Fixtures.Count(x => x.Verified)} verified fixtures passed (engine {i.EngineVersion}, rules {i.RuleSetVersion}); false positives {i.FalsePositives} and missed {i.MissedDetections} within this fixture set only, not real-world accuracy."),
             new("YARA-X scanning", i.YaraAvailable ? Fixture(inspection, "yara-match") : "NotVerified", i.YaraAvailable ? "Fixture rule match, non-match and rejected replacement checked." : "YARA-X library not installed; scanning reported unavailable, never simulated."),
             new("Authenticode verification", Fixture(inspection, "signature-tampered"), "WinVerifyTrust on a signed binary and a tampered copy."),
-            new("Behavioural detection", "NotImplemented", "Planned (roadmap M6)."),
+            new("Behavioural detection (synthetic scenarios)", (intelligence?.Status) switch { StepStatus.Passed => "Verified", StepStatus.Failed => "Failed", _ => "NotVerified" },
+                intelligence is null || intelligence.Status == StepStatus.NotRun ? "Intelligence stage not run." : $"{intelligence.Scenarios.Count(s => s.Passed)}/{intelligence.Scenarios.Count} deterministic scenarios (engine {intelligence.EngineVersion}); false positives {intelligence.FalsePositives}, missed {intelligence.Missed} within this fixture set only, not real-world accuracy."),
             new("Quarantine", "NotImplemented", "Planned (roadmap M7)."),
             new("Restoration", "NotImplemented", "Planned (roadmap M7)."),
             new("Ransomware detection (harmless fixtures)", "NotImplemented", "Planned (roadmap M8). Foundry will never run real malware."),
@@ -346,11 +367,11 @@ internal static class Verdicts
     /// Verified only when the build passed, a full (uncategorised) test run passed with at least one test,
     /// and the launched service passed its runtime checks. Anything less is not eligible for last known-good.
     /// </summary>
-    public static string Decide(BuildResult build, TestResult tests, RuntimeResult runtime, string? category, TelemetryResult? telemetry = null, InspectionStageResult? inspection = null)
+    public static string Decide(BuildResult build, TestResult tests, RuntimeResult runtime, string? category, TelemetryResult? telemetry = null, InspectionStageResult? inspection = null, IntelligenceStageResult? intelligence = null)
     {
         // A telemetry regression (sensor did not start, missed its controlled action, lost events, did not stop) fails
         // the cycle. Telemetry that could not be verified (not elevated) does not block: it is recorded as NotVerified.
-        if (build.Status != StepStatus.Passed || tests.Status == StepStatus.Failed || runtime.Status == StepStatus.Failed || telemetry?.Status == StepStatus.Failed || inspection?.Status == StepStatus.Failed)
+        if (build.Status != StepStatus.Passed || tests.Status == StepStatus.Failed || runtime.Status == StepStatus.Failed || telemetry?.Status == StepStatus.Failed || inspection?.Status == StepStatus.Failed || intelligence?.Status == StepStatus.Failed)
         {
             return Failed;
         }

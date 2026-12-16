@@ -8,6 +8,7 @@
     <Project Path="src/LUAV.Desktop/LUAV.Desktop.csproj" />
     <Project Path="src/LUAV.Detection/LUAV.Detection.csproj" />
     <Project Path="src/LUAV.Domain/LUAV.Domain.csproj" />
+    <Project Path="src/LUAV.Intelligence/LUAV.Intelligence.csproj" />
     <Project Path="src/LUAV.Sensor.Contracts/LUAV.Sensor.Contracts.csproj" />
     <Project Path="src/LUAV.Sensor.Providers/LUAV.Sensor.Providers.csproj" />
     <Project Path="src/LUAV.Service/LUAV.Service.csproj" />

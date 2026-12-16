@@ -9,12 +9,13 @@ namespace LUAV.Service.Hosting;
 
 /// <summary>
 /// Runs every registered sensor whose capability is Available and feeds its events into the lineage
-/// tracker. Unavailable sensors are logged with their reason and left Unavailable. The detection pipeline
-/// (M6) will consume events here; until then events only maintain lineage.
+/// tracker. Unavailable sensors are logged with their reason and left Unavailable. Events also go to the
+/// M6 intelligence engine without blocking the sensor.
 /// </summary>
 internal sealed partial class SensorHostService(
     SensorRegistry registry,
     ProcessLineageTracker lineage,
+    LUAV.Intelligence.IntelligenceEngine intelligence,
     ILogger<SensorHostService> log) : BackgroundService
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
@@ -43,6 +44,7 @@ internal sealed partial class SensorHostService(
             await foreach (var e in source.ReadEventsAsync(ct).ConfigureAwait(false))
             {
                 lineage.Apply(e);
+                intelligence.Offer(e); // never blocks: a full intelligence queue counts a drop and reports Degraded
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

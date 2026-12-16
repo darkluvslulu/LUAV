@@ -66,11 +66,29 @@ internal static class ServiceComposition
         builder.Services.AddSingleton(sp => CreateSensors(sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value, sp.GetRequiredService<TimeProvider>()));
         builder.Services.AddSingleton<ProcessLineageTracker>();
 
+        // Intelligence (M6): correlation of real sensor events with M5 inspections; findings become persisted alerts. No enforcement.
+        builder.Services.AddSingleton<LUAV.Core.Persistence.IIntelligenceStore, SqliteIntelligenceStore>();
+        builder.Services.AddSingleton(_ => new LUAV.Intelligence.IntelligenceCore());
+        builder.Services.AddSingleton(sp =>
+        {
+            var registry = sp.GetRequiredService<SensorRegistry>();
+            var inspection = sp.GetRequiredService<LUAV.Detection.Inspection.InspectionService>();
+            var log = sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("LUAV.Intelligence");
+            return new LUAV.Intelligence.IntelligenceEngine(
+                sp.GetRequiredService<LUAV.Intelligence.IntelligenceCore>(),
+                sp.GetRequiredService<LUAV.Core.Persistence.IIntelligenceStore>(),
+                inspection.InspectAsync,
+                () => [.. registry.Sources.Select(s => s.GetHealth())],
+                time: sp.GetRequiredService<TimeProvider>(),
+                diagnostics: d => IntelligenceHostService.Log(log, d));
+        });
+
         // Health
         builder.Services.AddSingleton<IHealthContributor>(sp => sp.GetRequiredService<SensorRegistry>());
         builder.Services.AddSingleton<IHealthContributor>(sp => sp.GetRequiredService<StorageHealth>());
         builder.Services.AddSingleton<IHealthContributor, RestrictedCapabilityHealth>();
         builder.Services.AddSingleton<IHealthContributor>(sp => sp.GetRequiredService<StaticInspectionComponent>());
+        builder.Services.AddSingleton<IHealthContributor>(sp => sp.GetRequiredService<LUAV.Intelligence.IntelligenceEngine>());
         builder.Services.AddSingleton<IHealthContributor>(_ => new DataDirectoryHealth(dataDir, hardening));
         builder.Services.AddSingleton<HealthAggregator>();
         builder.Services.AddSingleton(sp => new HealthSnapshotWriter(sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value.HealthSnapshotPath));
@@ -84,6 +102,7 @@ internal static class ServiceComposition
 
         // Order matters: storage first, then sensors, then health.
         builder.Services.AddHostedService<LifecycleService>();
+        builder.Services.AddHostedService<IntelligenceHostService>();
         builder.Services.AddHostedService<SensorHostService>();
         builder.Services.AddHostedService<HealthMonitorService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ControlPipeServer>());

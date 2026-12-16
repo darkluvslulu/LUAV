@@ -642,6 +642,12 @@
       "luav.domain": {
         "type": "Project"
       },
+      "luav.intelligence": {
+        "type": "Project",
+        "dependencies": {
+          "LUAV.Detection": "[1.0.0, )"
+        }
+      },
       "luav.sensor.contracts": {
         "type": "Project",
         "dependencies": {
@@ -661,6 +667,7 @@
         "dependencies": {
           "LUAV.Contracts": "[1.0.0, )",
           "LUAV.Detection": "[1.0.0, )",
+          "LUAV.Intelligence": "[1.0.0, )",
           "LUAV.Sensor.Providers": "[1.0.0, )",
           "LUAV.Storage": "[1.0.0, )",
           "Microsoft.Extensions.Hosting": "[10.0.16, )",

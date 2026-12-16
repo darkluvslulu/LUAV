@@ -446,6 +446,12 @@
       "luav.domain": {
         "type": "Project"
       },
+      "luav.intelligence": {
+        "type": "Project",
+        "dependencies": {
+          "LUAV.Detection": "[1.0.0, )"
+        }
+      },
       "luav.sensor.contracts": {
         "type": "Project",
         "dependencies": {

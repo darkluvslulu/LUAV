@@ -14,6 +14,12 @@ using LUAV.Sensor.Contracts;
 using LUAV.Sensor.Providers.Etw;
 using LUAV.Windows.Paths;
 
+if (args is ["intel-scenarios", ..])
+{
+    Environment.ExitCode = await LUAV.Probe.IntelScenarioRunner.RunAsync(args[1..]);
+    return;
+}
+
 if (args is ["inspect-fixtures", ..])
 {
     Environment.ExitCode = await LUAV.Probe.InspectionFixtures.RunAsync(args[1..]);

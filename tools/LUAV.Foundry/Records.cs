@@ -40,7 +40,8 @@ internal sealed record CycleRecord(
     IReadOnlyList<string> FailedChecks,
     string? PromotedToLastKnownGood,
     TelemetryResult? Telemetry = null,
-    InspectionStageResult? Inspection = null);
+    InspectionStageResult? Inspection = null,
+    IntelligenceStageResult? Intelligence = null);
 
 /// <summary>Pointer to the last known-good build.</summary>
 internal sealed record LkgEntry(string Revision, DateTimeOffset VerifiedAt, string CycleId, string Directory);
@@ -100,4 +101,5 @@ internal sealed class History(string directory)
 [JsonSerializable(typeof(SourceSnapshot))]
 [JsonSerializable(typeof(TelemetryResult))]
 [JsonSerializable(typeof(InspectionStageResult))]
+[JsonSerializable(typeof(IntelligenceStageResult))]
 internal sealed partial class FoundryJson : JsonSerializerContext;

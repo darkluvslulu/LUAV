@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Platform-neutral intelligence and correlation (ADR-0021). No Windows APIs, ETW, SQLite or UI here. -->
+  <ItemGroup>
+    <ProjectReference Include="..\LUAV.Detection\LUAV.Detection.csproj" />
+  </ItemGroup>
+</Project>
