@@ -73,9 +73,12 @@ public sealed class SensorRegistry : IHealthContributor
 
         foreach (var d in _descriptors.Values)
         {
-            var detail = d.Implementation == SensorImplementation.EligibilityGated
-                ? $"Requires restricted capability: {d.Requirement}"
-                : $"Not implemented yet ({d.Requirement})";
+            var detail = d.Implementation switch
+            {
+                SensorImplementation.EligibilityGated => $"Requires restricted capability: {d.Requirement}",
+                SensorImplementation.DisabledByConfiguration => $"Disabled by configuration ({d.Requirement})",
+                _ => $"Not implemented yet ({d.Requirement})",
+            };
             list.Add(new SensorStatus(d.SourceId, d.DisplayName, d.Implementation, null, HealthStatus.Unavailable, detail));
         }
 

@@ -69,6 +69,20 @@ burst with 0 drops / 0 ETW loss. Baselines in `docs/performance/baselines/`. ADR
 **Not verified:** onset rate of ETW loss/queue drops; 1-hour service profile; behaviour inside the service host (only
 probe and tests were run elevated).
 
+### M4 (second part) — Telemetry providers ✔ (2026-12-16)
+Shared `EtwEventSource<T>` engine (process sensor moved onto it, tests unchanged); restart after
+Stopped/Failed/Unavailable; new sensors `etw.kernel-image`, `etw.kernel-file`, `etw.kernel-registry`,
+`etw.kernel-network`, one session each; `ImageLoad` action/kind/event; counted by-design filtering; configurable session
+names (probe/tests no longer take over the service's sessions); `Luav:Sensors:*` switches; Foundry telemetry stage
+and `telemetry` command. ADR-0019, `docs/architecture/TELEMETRY_PROVIDERS.md`.
+**Verified live (elevated probe, all five sensors):** all 13 controlled actions — process start/stop, image load, file
+create/write/rename/delete, registry key create/value set/value delete/key delete (complete `HKU\<SID>\…` paths), TCP
+connect and accept with correct local/remote and ports; 0 dropped, 0 provider-lost; clean stop 9.9 ms; probe 0.14 %
+CPU, 38 MB. Live tests (5) pass elevated. Registry key paths may be partial (`KeyPathComplete = false`) when the
+base handle predates tracing.
+**Open:** installed service not yet updated with the new sensors; service idle cost with five sessions not measured;
+registry-heavy workload cost of handle tracking not measured; onset rate of loss not measured.
+
 ## Planned
 
 ### Service IPC, installation and verification (formerly M3) ✔ (2026-12-15)

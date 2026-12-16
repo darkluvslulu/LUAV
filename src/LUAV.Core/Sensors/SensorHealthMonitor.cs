@@ -30,6 +30,7 @@ public sealed class SensorHealthMonitor : ISensorHealth
     private long _dropped;
     private long? _lost;
     private long _rejected;
+    private long _filtered;
     private int _recoveryAttempts;
     private double _latencySumMs;
     private double _latencyMaxMs;
@@ -68,6 +69,24 @@ public sealed class SensorHealthMonitor : ISensorHealth
 
     /// <summary>The provider is being started.</summary>
     public void MarkStarting() => Transition(SensorHealthState.Starting, null, allowFromTerminal: false);
+
+    /// <summary>
+    /// A new run of the provider begins (first start or a restart after Stopped, Failed or Unavailable). Unlike
+    /// <see cref="MarkStarting"/> this leaves a terminal state on purpose; per-run findings (visibility verdict,
+    /// recent recovery) are cleared, cumulative counters are kept.
+    /// </summary>
+    public void BeginRun()
+    {
+        lock (_gate)
+        {
+            _state = SensorHealthState.Starting;
+            _reason = null;
+            _visibilityProblem = null;
+            _visibilityVerifiedAt = null;
+            _lastRecoveryAt = null;
+            _lastRecoveryReason = null;
+        }
+    }
 
     /// <summary>The provider confirmed it is running (e.g. its trace session is active).</summary>
     public void MarkRunning() => Transition(SensorHealthState.Healthy, null, allowFromTerminal: false);
@@ -119,6 +138,18 @@ public sealed class SensorHealthMonitor : ISensorHealth
 
     /// <summary>Stopped deliberately. Does not overwrite Unavailable or Failed.</summary>
     public void MarkStopped() => Transition(SensorHealthState.Stopped, "Stopped.", allowFromTerminal: false);
+
+    /// <summary>
+    /// Raw events the provider discarded by design before queueing (coalesced duplicates, writes to files whose
+    /// name is unknown). Not loss: reported separately so it stays visible.
+    /// </summary>
+    public void RecordFiltered(long count = 1)
+    {
+        lock (_gate)
+        {
+            _filtered += count;
+        }
+    }
 
     /// <summary>A raw event arrived from the provider.</summary>
     public void RecordReceived()
@@ -270,7 +301,8 @@ public sealed class SensorHealthMonitor : ISensorHealth
             Math.Round(_latencyMaxMs, 3),
             _delivered == 0 ? 0 : Math.Round(_normalizeSumMicros / _delivered, 2),
             _recoveryAttempts,
-            _lastRejectReason);
+            _lastRejectReason,
+            _filtered);
     }
 
     private void Transition(SensorHealthState state, string? reason, bool allowFromTerminal)

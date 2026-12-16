@@ -23,6 +23,9 @@ public sealed class LuavServiceOptions
     /// </summary>
     public bool CaptureCommandLine { get; set; } = true;
 
+    /// <summary>Which optional ETW sensors run (process start/stop always runs).</summary>
+    public SensorSwitches Sensors { get; set; } = new();
+
     /// <summary>
     /// Optional absolute path of a health snapshot file rewritten on every health evaluation. Null (default) disables
     /// it. Intended for LUAV Foundry runtime verification until the IPC health query exists.
@@ -70,4 +73,19 @@ internal sealed class LuavServiceOptionsValidator : IValidateOptions<LuavService
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
+}
+/// <summary>On/off switches for optional sensors (<c>Luav:Sensors:*</c>). Off = reported as disabled, never faked.</summary>
+public sealed class SensorSwitches
+{
+    /// <summary>EXE/DLL image loads (etw.kernel-image).</summary>
+    public bool ImageLoads { get; set; } = true;
+
+    /// <summary>File create/write/rename/delete (etw.kernel-file).</summary>
+    public bool File { get; set; } = true;
+
+    /// <summary>Registry changes (etw.kernel-registry).</summary>
+    public bool Registry { get; set; } = true;
+
+    /// <summary>TCP connect/accept (etw.kernel-network).</summary>
+    public bool Network { get; set; } = true;
 }

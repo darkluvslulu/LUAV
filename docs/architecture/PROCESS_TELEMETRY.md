@@ -2,6 +2,8 @@
 
 Status: implemented in M4. Decision record: [ADR-0016](../decisions/ADR-0016-standard-etw-process-telemetry.md).
 
+> File, registry, network and image-load providers, and the shared engine all sensors use: see [TELEMETRY_PROVIDERS.md](TELEMETRY_PROVIDERS.md) (ADR-0019).
+
 ## Data flow
 
 ```mermaid

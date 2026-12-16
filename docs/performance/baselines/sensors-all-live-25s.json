@@ -1,0 +1,252 @@
+{
+  "schema": "luav.probe.sensors/1",
+  "generatedAt": "2026-12-16T06:27:20.2365341+00:00",
+  "os": "Microsoft Windows 10.0.26300",
+  "elevated": true,
+  "processorCount": 20,
+  "seconds": 25,
+  "stopMs": 9.9,
+  "sensors": [
+    {
+      "id": "etw.kernel-process",
+      "capability": "Available",
+      "started": true,
+      "msToRunning": 72.2,
+      "finalState": "Stopped",
+      "reason": "Stopped.",
+      "metrics": {
+        "Received": 15,
+        "Delivered": 15,
+        "Dropped": 0,
+        "Lost": 0,
+        "Rejected": 0,
+        "QueueDepth": 0,
+        "QueueCapacity": 8192,
+        "EventsPerSecond": 0.25,
+        "MeanIngestLatencyMs": 98.518,
+        "MaxIngestLatencyMs": 138.455,
+        "MeanNormalizeMicros": 201.31,
+        "RecoveryAttempts": 0,
+        "LastRejectReason": null,
+        "Filtered": 0
+      },
+      "actions": {
+        "ProcessStart": 6,
+        "ProcessStop": 9
+      }
+    },
+    {
+      "id": "etw.kernel-image",
+      "capability": "Available",
+      "started": true,
+      "msToRunning": 73,
+      "finalState": "Stopped",
+      "reason": "Stopped.",
+      "metrics": {
+        "Received": 100,
+        "Delivered": 100,
+        "Dropped": 0,
+        "Lost": 0,
+        "Rejected": 0,
+        "QueueDepth": 0,
+        "QueueCapacity": 8192,
+        "EventsPerSecond": 1.67,
+        "MeanIngestLatencyMs": 116.876,
+        "MaxIngestLatencyMs": 141.102,
+        "MeanNormalizeMicros": 28.22,
+        "RecoveryAttempts": 0,
+        "LastRejectReason": null,
+        "Filtered": 0
+      },
+      "actions": {
+        "ImageLoad": 100
+      }
+    },
+    {
+      "id": "etw.kernel-file",
+      "capability": "Available",
+      "started": true,
+      "msToRunning": 73.3,
+      "finalState": "Stopped",
+      "reason": "Stopped.",
+      "metrics": {
+        "Received": 50,
+        "Delivered": 50,
+        "Dropped": 0,
+        "Lost": 0,
+        "Rejected": 0,
+        "QueueDepth": 0,
+        "QueueCapacity": 8192,
+        "EventsPerSecond": 0.83,
+        "MeanIngestLatencyMs": 84.021,
+        "MaxIngestLatencyMs": 142.196,
+        "MeanNormalizeMicros": 62.15,
+        "RecoveryAttempts": 0,
+        "LastRejectReason": null,
+        "Filtered": 766
+      },
+      "actions": {
+        "FileCreate": 22,
+        "FileWrite": 8,
+        "FileDelete": 12,
+        "FileRename": 8
+      }
+    },
+    {
+      "id": "etw.kernel-registry",
+      "capability": "Available",
+      "started": true,
+      "msToRunning": 73.6,
+      "finalState": "Stopped",
+      "reason": "Stopped.",
+      "metrics": {
+        "Received": 112,
+        "Delivered": 112,
+        "Dropped": 0,
+        "Lost": 0,
+        "Rejected": 0,
+        "QueueDepth": 0,
+        "QueueCapacity": 8192,
+        "EventsPerSecond": 1.87,
+        "MeanIngestLatencyMs": 100.037,
+        "MaxIngestLatencyMs": 153.254,
+        "MeanNormalizeMicros": 19.73,
+        "RecoveryAttempts": 0,
+        "LastRejectReason": null,
+        "Filtered": 44870
+      },
+      "actions": {
+        "RegistryCreateKey": 2,
+        "RegistrySetValue": 61,
+        "RegistryDelete": 49
+      }
+    },
+    {
+      "id": "etw.kernel-network",
+      "capability": "Available",
+      "started": true,
+      "msToRunning": 74.1,
+      "finalState": "Stopped",
+      "reason": "Stopped.",
+      "metrics": {
+        "Received": 5,
+        "Delivered": 5,
+        "Dropped": 0,
+        "Lost": 0,
+        "Rejected": 0,
+        "QueueDepth": 0,
+        "QueueCapacity": 8192,
+        "EventsPerSecond": 0.08,
+        "MeanIngestLatencyMs": 90.318,
+        "MaxIngestLatencyMs": 116.63,
+        "MeanNormalizeMicros": 574.88,
+        "RecoveryAttempts": 0,
+        "LastRejectReason": null,
+        "Filtered": 0
+      },
+      "actions": {
+        "NetworkConnect": 3,
+        "NetworkAccept": 2
+      }
+    }
+  ],
+  "exercise": [
+    {
+      "Sensor": "etw.kernel-process",
+      "Name": "canary cmd.exe start",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "C:\\Windows\\System32\\cmd.exe"
+    },
+    {
+      "Sensor": "etw.kernel-process",
+      "Name": "canary cmd.exe stop",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "stop"
+    },
+    {
+      "Sensor": "etw.kernel-image",
+      "Name": "image load in canary",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "C:\\Windows\\System32\\cmd.exe"
+    },
+    {
+      "Sensor": "etw.kernel-file",
+      "Name": "temp file created",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "pid=17276 C:\\Users\\Darkness\\AppData\\Local\\Temp\\luav-probe-58bddfcc42c4.tmp"
+    },
+    {
+      "Sensor": "etw.kernel-file",
+      "Name": "temp file written",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "pid=17276 C:\\Users\\Darkness\\AppData\\Local\\Temp\\luav-probe-58bddfcc42c4.tmp"
+    },
+    {
+      "Sensor": "etw.kernel-file",
+      "Name": "temp file renamed",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "path=C:\\Users\\Darkness\\AppData\\Local\\Temp\\luav-probe-58bddfcc42c4.tmp newPath=C:\\Users\\Darkness\\AppData\\Local\\Temp\\luav-probe-58bddfcc42c4-renamed.tmp"
+    },
+    {
+      "Sensor": "etw.kernel-file",
+      "Name": "temp file deleted",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "C:\\Users\\Darkness\\AppData\\Local\\Temp\\luav-probe-58bddfcc42c4-renamed.tmp"
+    },
+    {
+      "Sensor": "etw.kernel-registry",
+      "Name": "volatile key created",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "HKU\\S-1-5-21-3832480647-1897774699-995724764-1001\\Software\\LUAV-PROBE-58BDDFCC42C4"
+    },
+    {
+      "Sensor": "etw.kernel-registry",
+      "Name": "value set",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "HKU\\S-1-5-21-3832480647-1897774699-995724764-1001\\Software\\LUAV-PROBE-58BDDFCC42C4 [probe]"
+    },
+    {
+      "Sensor": "etw.kernel-registry",
+      "Name": "value deleted",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "[probe]"
+    },
+    {
+      "Sensor": "etw.kernel-registry",
+      "Name": "key deleted",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "HKU\\S-1-5-21-3832480647-1897774699-995724764-1001\\Software\\LUAV-PROBE-58BDDFCC42C4"
+    },
+    {
+      "Sensor": "etw.kernel-network",
+      "Name": "loopback connect",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "pid=17276 local=127.0.0.1:57841 remote=127.0.0.1:57840 (client 57841, listener 57840, probe pid 17276)"
+    },
+    {
+      "Sensor": "etw.kernel-network",
+      "Name": "loopback accept",
+      "Applicable": true,
+      "Observed": true,
+      "Evidence": "pid=17276 local=127.0.0.1:57840 remote=127.0.0.1:57841 (client 57841, listener 57840)"
+    }
+  ],
+  "probeProcess": {
+    "samples": 49,
+    "avgCpuPercent": 0.141,
+    "peakCpuPercent": 1.246,
+    "peakPrivateMb": 38.4
+  }
+}

@@ -38,6 +38,9 @@ public enum EventAction
 
     /// <summary>An inbound connection was accepted.</summary>
     NetworkAccept,
+
+    /// <summary>An executable image (EXE or DLL) was mapped into a process.</summary>
+    ImageLoad = 400,
 }
 
 /// <summary>Helpers for <see cref="EventAction"/>.</summary>
@@ -50,6 +53,7 @@ public static class EventActions
         >= 100 and < 200 => SensorEventKind.File,
         >= 200 and < 300 => SensorEventKind.Registry,
         >= 300 and < 400 => SensorEventKind.Network,
+        >= 400 and < 500 => SensorEventKind.Image,
         _ => throw new ArgumentOutOfRangeException(nameof(action), action, "Unknown action."),
     };
 }

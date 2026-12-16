@@ -100,8 +100,17 @@ public sealed record FileEvent : SensorEvent
 /// <summary>Registry activity by <see cref="SensorEvent.Process"/>.</summary>
 public sealed record RegistryEvent : SensorEvent
 {
-    /// <summary>Full key path (e.g. <c>HKLM\SOFTWARE\...</c>).</summary>
+    /// <summary>
+    /// Key path. When <see cref="KeyPathComplete"/> is true it is rooted (e.g. <c>HKLM\SOFTWARE\...</c>); otherwise it is
+    /// only the part the provider named (e.g. <c>Software\Run</c>) and its root is unknown. Never filled in by guessing.
+    /// </summary>
     public required string KeyPath { get; init; }
+
+    /// <summary>
+    /// False when the provider named the key relative to a handle opened before tracing began, so the root is unknown.
+    /// Detection must treat a partial path as weaker evidence than a complete one.
+    /// </summary>
+    public bool KeyPathComplete { get; init; } = true;
 
     /// <summary>Value name, if the action concerns a value.</summary>
     public string? ValueName { get; init; }
@@ -128,4 +137,16 @@ public sealed record NetworkEvent : SensorEvent
 
     /// <summary>Remote endpoint.</summary>
     public required System.Net.IPEndPoint Remote { get; init; }
+}
+/// <summary>An executable image (EXE or DLL) mapped into <see cref="SensorEvent.Process"/>.</summary>
+public sealed record ImageLoadEvent : SensorEvent
+{
+    /// <summary>Path of the image as reported by the provider (drive-letter form when it could be converted).</summary>
+    public required string Path { get; init; }
+
+    /// <summary>Base address the image was mapped at, when reported.</summary>
+    public ulong? ImageBase { get; init; }
+
+    /// <summary>Mapped size in bytes, when reported.</summary>
+    public ulong? ImageSize { get; init; }
 }

@@ -2,6 +2,7 @@
 // optionally, stress-tests it with controlled processes and writes a JSON measurement report.
 // Usage (elevated for real events):
 //   dotnet run -c Release --project tools/LUAV.Probe -- [seconds] [--stress N] [--quiet] [--report file.json]
+//   ... -- [seconds] --sensors all|process,image,file,registry,network [--exercise] [--quiet] [--report file.json]
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -18,8 +19,11 @@ var stress = 0;
 var noFlush = false;
 var flushMs = 50;
 var dump = false;
+var dumpProvider = "process";
 var quiet = false;
 string? reportPath = null;
+string[]? sensorIds = null;
+var exercise = false;
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -35,9 +39,20 @@ for (var i = 0; i < args.Length; i++)
             break;
         case "--dump-payload":
             dump = true;
+            if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) && !int.TryParse(args[i + 1], CultureInfo.InvariantCulture, out _))
+            {
+                dumpProvider = args[++i];
+            }
+
             break;
         case "--quiet":
             quiet = true;
+            break;
+        case "--sensors":
+            sensorIds = args[++i] == "all" ? MultiSensor.AllIds : args[i].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            break;
+        case "--exercise":
+            exercise = true;
             break;
         case "--report":
             reportPath = Path.GetFullPath(args[++i]);
@@ -50,12 +65,18 @@ for (var i = 0; i < args.Length; i++)
 
 if (dump)
 {
-    PayloadDump.Run(seconds);
+    PayloadDump.Run(seconds, dumpProvider);
+    return;
+}
+
+if (sensorIds is not null)
+{
+    await MultiSensor.RunAsync(sensorIds, seconds, quiet, exercise, reportPath);
     return;
 }
 
 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
-var source = new EtwProcessEventSource(new EtwProcessSourceOptions { FlushInterval = noFlush ? null : TimeSpan.FromMilliseconds(flushMs) }, paths: new DevicePathConverter());
+var source = new EtwProcessEventSource(new EtwProcessSourceOptions { SessionName = "LUAV-Probe-Process", FlushInterval = noFlush ? null : TimeSpan.FromMilliseconds(flushMs) }, paths: new DevicePathConverter());
 Console.WriteLine($"Flush interval: {(noFlush ? "none (ETW default batching)" : $"{flushMs} ms")}");
 var lineage = new ProcessLineageTracker();
 var starts = new ConcurrentDictionary<int, ConcurrentBag<ProcessEvent>>(); // PIDs are reused: keep every instance

@@ -12,12 +12,15 @@ usage: LUAV.Foundry <command> [options]
   changes   show changed files and affected projects since the last successful build
   report    regenerate .foundry/report.html from recorded cycles
   lkg       show the last known-good build
+  telemetry run every ETW sensor with harmless controlled actions and report (elevate to verify)
   build | test | format | audit | verify   fixed quality gates (used by CI)
 options for cycle/watch:
   --force             run even if nothing changed since the last cycle
   --all               treat every project as affected
   --category <name>   run only tests with trait Category=<name> (Unit, Integration, Security, Performance, Regression)
   --no-runtime        skip launching the service
+  --no-telemetry      skip the sensor telemetry stage
+  --telemetry-seconds <n>  telemetry run length (default 20)
   --observe <seconds> runtime observation window after first health report (default 15)
 """;
 
@@ -101,6 +104,31 @@ switch (command)
         Console.WriteLine(WriteReport(cycle, root));
         return 0;
 
+    case "telemetry":
+        {
+            var dir = Path.Combine(root, ".foundry", "runs", "telemetry-" + DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+            var t = await TelemetryVerifier.RunAsync(root, "Release", dir, 20, cts.Token).ConfigureAwait(false);
+            Console.WriteLine($"telemetry {t.Status} (elevated: {t.Elevated}, clean stop {t.StopMs?.ToString(CultureInfo.InvariantCulture) ?? "-"} ms)");
+            foreach (var s in t.Sensors)
+            {
+                Console.WriteLine($"  {s.Id,-20} started={s.Started} final={s.FinalState} delivered={s.Delivered} dropped={s.Dropped} lost={s.Lost?.ToString(CultureInfo.InvariantCulture) ?? "n/a"} rejected={s.Rejected} filtered={s.Filtered}");
+            }
+
+            foreach (var e in t.Exercise.Where(e => e.Applicable))
+            {
+                Console.WriteLine($"  {(e.Observed ? "SEEN  " : "MISSED")} {e.Sensor,-20} {e.Name}");
+            }
+
+            foreach (var p in t.Problems)
+            {
+                Console.WriteLine($"  problem {p}");
+            }
+
+            File.WriteAllText(Path.Combine(dir, "result.json"), JsonSerializer.Serialize(t, FoundryJson.Default.TelemetryResult));
+            Console.WriteLine($"record    {Path.GetRelativePath(root, Path.Combine(dir, "result.json"))}");
+            return t.Status == StepStatus.Failed ? 1 : 0;
+        }
+
     case "lkg":
         {
             var lkg = cycle.Lkg.Current();
@@ -127,6 +155,13 @@ static CycleOptions? ParseOptions(List<string> a)
                 break;
             case "--no-runtime":
                 o = o with { SkipRuntime = true };
+                break;
+            case "--no-telemetry":
+                o = o with { SkipTelemetry = true };
+                break;
+            case "--telemetry-seconds" when i + 1 < a.Count && int.TryParse(a[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var ts) && ts is >= 10 and <= 600:
+                o = o with { TelemetrySeconds = ts };
+                i++;
                 break;
             case "--category" when i + 1 < a.Count && TestCategories.All.Contains(a[i + 1], StringComparer.Ordinal):
                 o = o with { Category = a[++i] };

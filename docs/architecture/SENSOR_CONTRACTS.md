@@ -21,13 +21,15 @@ classDiagram
   }
   class ProcessEvent { ProcessIdentity? Parent; string? ImagePath; string? CommandLine }
   class FileEvent { string Path; string? NewPath }
-  class RegistryEvent { string KeyPath; string? ValueName }
+  class RegistryEvent { string KeyPath; bool KeyPathComplete; string? ValueName }
   class NetworkEvent { NetworkTransport Transport; IPEndPoint Local; IPEndPoint Remote }
+  class ImageLoadEvent { string Path; ulong? ImageBase; ulong? ImageSize }
   class ProcessIdentity { int ProcessId; DateTimeOffset? StartTime }
   SensorEvent <|-- ProcessEvent
   SensorEvent <|-- FileEvent
   SensorEvent <|-- RegistryEvent
   SensorEvent <|-- NetworkEvent
+  SensorEvent <|-- ImageLoadEvent
 ```
 
 | Field | Rule |

@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace LUAV.Foundry;
 
 /// <summary>Options for one verification cycle.</summary>
-internal sealed record CycleOptions(string Configuration, string? Category, bool Force, bool All, bool SkipRuntime, TimeSpan Observe);
+internal sealed record CycleOptions(string Configuration, string? Category, bool Force, bool All, bool SkipRuntime, TimeSpan Observe, bool SkipTelemetry = false, int TelemetrySeconds = 20);
 
 /// <summary>
 /// One verification cycle: detect changes, build what they affect, run tests, launch and check the
@@ -113,11 +113,20 @@ internal sealed class Cycle(string root)
             Console.WriteLine($"   runtime  {runtime.Status} (startup {runtime.StartupMs?.ToString(CultureInfo.InvariantCulture) ?? "-"} ms, health {runtime.OverallHealth ?? "-"})");
         }
 
-        var metrics = Metrics(build, tests, runtime);
+        // Telemetry: every ETW sensor with controlled harmless actions (separate from service health).
+        var telemetry = TelemetryResult.NotRun(build.Status == StepStatus.Passed ? "Skipped by option." : "Build failed.");
+        if (build.Status == StepStatus.Passed && !o.SkipTelemetry)
+        {
+            Console.WriteLine($"── telemetry running all sensors{(Environment.IsPrivilegedProcess ? $" with controlled actions ({o.TelemetrySeconds}s)" : " (not elevated: availability check only)")}");
+            telemetry = await TelemetryVerifier.RunAsync(root, o.Configuration, Path.Combine(_foundry, "runs", id, "telemetry"), o.TelemetrySeconds, ct).ConfigureAwait(false);
+            Console.WriteLine($"   telemetry {telemetry.Status}{(telemetry.Problems.Count == 0 ? string.Empty : " — " + telemetry.Problems[0])}");
+        }
+
+        var metrics = Metrics(build, tests, runtime, telemetry);
         var (records, _) = History.Load();
         var regressions = RegressionDetector.Detect(metrics, records.Where(r => r.Verdict == Verdicts.Verified).Select(r => r.Metrics));
-        var verdict = Verdicts.Decide(build, tests, runtime, o.Category);
-        var failed = FailedChecks(build, tests, runtime);
+        var verdict = Verdicts.Decide(build, tests, runtime, o.Category, telemetry);
+        var failed = FailedChecks(build, tests, runtime, telemetry);
 
         string? promoted = null;
         if (verdict == Verdicts.Verified)
@@ -143,18 +152,37 @@ internal sealed class Cycle(string root)
             runtime,
             metrics,
             regressions,
-            Capabilities(runtime),
+            Capabilities(runtime, telemetry),
             verdict,
             failed,
-            promoted);
+            promoted,
+            telemetry);
         History.Save(record);
         SaveSnapshot(LastCycleState, current);
         return record;
     }
 
-    internal static IReadOnlyList<Metric> Metrics(BuildResult build, TestResult tests, RuntimeResult runtime)
+    internal static IReadOnlyList<Metric> Metrics(BuildResult build, TestResult tests, RuntimeResult runtime, TelemetryResult? telemetry = null)
     {
         var m = new List<Metric>();
+        if (telemetry is { Status: StepStatus.Passed or StepStatus.Failed, Elevated: true })
+        {
+            if (telemetry.StopMs is { } stop)
+            {
+                m.Add(new("telemetry.stop_ms", stop, "ms"));
+            }
+
+            if (telemetry.ProbeAvgCpuPercent is { } cpu)
+            {
+                m.Add(new("telemetry.probe_avg_cpu_percent", cpu, "%"));
+            }
+
+            if (telemetry.ProbePeakPrivateMb is { } mem)
+            {
+                m.Add(new("telemetry.probe_peak_private_mb", mem, "MB"));
+            }
+        }
+
         if (build.Status != StepStatus.NotRun)
         {
             m.Add(new("build.seconds", Math.Round(build.Seconds, 2), "s"));
@@ -190,9 +218,14 @@ internal sealed class Cycle(string root)
         return m;
     }
 
-    internal static IReadOnlyList<string> FailedChecks(BuildResult build, TestResult tests, RuntimeResult runtime)
+    internal static IReadOnlyList<string> FailedChecks(BuildResult build, TestResult tests, RuntimeResult runtime, TelemetryResult? telemetry = null)
     {
         var f = new List<string>();
+        if (telemetry is { Status: StepStatus.Failed })
+        {
+            f.AddRange(telemetry.Problems.Select(p => "telemetry: " + p));
+        }
+
         if (build.Status == StepStatus.Failed)
         {
             f.Add($"build: {build.ErrorCount} error(s)" + (build.Note is null ? string.Empty : " — " + build.Note.Split('\n')[0]));
@@ -214,9 +247,11 @@ internal sealed class Cycle(string root)
         return f;
     }
 
-    internal static IReadOnlyList<CapabilityCheck> Capabilities(RuntimeResult runtime)
+    internal static IReadOnlyList<CapabilityCheck> Capabilities(RuntimeResult runtime, TelemetryResult? telemetry = null)
     {
         var sensors = runtime.Components.Where(c => c.Component.StartsWith("sensor:", StringComparison.Ordinal)).ToList();
+        var t = telemetry ?? TelemetryResult.NotRun("Telemetry stage not run.");
+        var tStatus = t.Status switch { StepStatus.Passed => "Verified", StepStatus.Failed => "Failed", _ => "NotVerified" };
         return
         [
             new("Service health", runtime.Status switch { StepStatus.Passed => "Verified", StepStatus.Failed => "Failed", _ => "NotRun" },
@@ -224,13 +259,20 @@ internal sealed class Cycle(string root)
             new("Sensor availability", sensors.Count == 0 ? "NotRun" : "Reported",
                 sensors.Count == 0 ? "No sensor status received." : string.Join("; ", sensors.Select(s => $"{s.Component}={s.Status}"))),
             new("Protection capability", "NotProtecting", "No detection pipeline consumes telemetry yet (roadmap M6). A passing build or healthy service is not protection."),
-            new("Graceful shutdown", "NotVerified", runtime.Shutdown),
+            new("Telemetry collection (real events from controlled actions)", tStatus, t.Status == StepStatus.Passed
+                ? string.Join("; ", t.Sensors.Select(s => $"{s.Id}: {s.Delivered} events")) + $"; {t.Exercise.Count(e => e.Observed)}/{t.Exercise.Count(e => e.Applicable)} controlled actions observed"
+                : string.Join("; ", t.Problems)),
+            new("Telemetry loss detection", t.Elevated ? tStatus : "NotVerified", t.Elevated
+                ? $"Drops and provider loss counted per sensor: {string.Join("; ", t.Sensors.Select(s => $"{s.Id} dropped={s.Dropped} lost={s.Lost?.ToString(CultureInfo.InvariantCulture) ?? "n/a"}"))}. Loss degrades sensor health (unit-tested with scripted sessions)."
+                : "Needs an elevated run; loss accounting is unit-tested with scripted sessions."),
+            new("Graceful shutdown", t.StopMs is not null && t.Elevated ? tStatus : "NotVerified", t.StopMs is { } stop && t.Elevated
+                ? $"All ETW sensors stopped cleanly in {stop.ToString(CultureInfo.InvariantCulture)} ms (sensor-level). Service process: {runtime.Shutdown}"
+                : runtime.Shutdown),
             new("EICAR detection", "UnitTestOnly", "EicarRule is tested in memory (DetectionTests); no end-to-end scan through the service exists yet."),
             new("Static file inspection", "NotImplemented", "Planned with static detection (roadmap M4)."),
             new("Behavioural detection", "NotImplemented", "Planned (roadmap M6)."),
             new("Quarantine", "NotImplemented", "Planned (roadmap M7)."),
             new("Restoration", "NotImplemented", "Planned (roadmap M7)."),
-            new("Telemetry loss detection", "NotImplemented", "Requires a controllable sensor and IPC; planned with the telemetry milestone."),
             new("Ransomware detection (harmless fixtures)", "NotImplemented", "Planned (roadmap M8). Foundry will never run real malware."),
         ];
     }
@@ -270,9 +312,11 @@ internal static class Verdicts
     /// Verified only when the build passed, a full (uncategorised) test run passed with at least one test,
     /// and the launched service passed its runtime checks. Anything less is not eligible for last known-good.
     /// </summary>
-    public static string Decide(BuildResult build, TestResult tests, RuntimeResult runtime, string? category)
+    public static string Decide(BuildResult build, TestResult tests, RuntimeResult runtime, string? category, TelemetryResult? telemetry = null)
     {
-        if (build.Status != StepStatus.Passed || tests.Status == StepStatus.Failed || runtime.Status == StepStatus.Failed)
+        // A telemetry regression (sensor did not start, missed its controlled action, lost events, did not stop) fails
+        // the cycle. Telemetry that could not be verified (not elevated) does not block: it is recorded as NotVerified.
+        if (build.Status != StepStatus.Passed || tests.Status == StepStatus.Failed || runtime.Status == StepStatus.Failed || telemetry?.Status == StepStatus.Failed)
         {
             return Failed;
         }

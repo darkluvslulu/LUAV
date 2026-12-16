@@ -153,7 +153,7 @@ public sealed class LiveKernelProcessTests
     {
         Assert.SkipUnless(ProcessPrivileges.IsElevated(), "Requires an elevated (administrator) test run: the Kernel-Process ETW session needs administrator rights.");
 
-        var source = new EtwProcessEventSource(new EtwProcessSourceOptions(), paths: new DevicePathConverter());
+        var source = new EtwProcessEventSource(new EtwProcessSourceOptions { SessionName = "LUAV-Test-Process" }, paths: new DevicePathConverter());
         var lineage = new ProcessLineageTracker();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         Process? child = null;

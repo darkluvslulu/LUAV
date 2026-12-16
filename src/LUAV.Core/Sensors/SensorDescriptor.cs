@@ -13,6 +13,9 @@ public enum SensorImplementation
 
     /// <summary>Requires a restricted capability LUAV does not have (ADR-0004). Always reported Unavailable.</summary>
     EligibilityGated,
+
+    /// <summary>Implemented, but switched off in configuration on this host.</summary>
+    DisabledByConfiguration,
 }
 
 /// <summary>Describes a sensor that is planned or gated but has no provider, so it can be shown honestly as unavailable.</summary>

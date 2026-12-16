@@ -24,3 +24,4 @@ Copy [ADR-TEMPLATE.md](ADR-TEMPLATE.md) for a new record. Superseded records are
 | [0016](ADR-0016-standard-etw-process-telemetry.md) | Standard ETW process telemetry: identity, enrichment, health, flush, restricted capabilities | Accepted |
 | [0017](ADR-0017-service-ipc-install-supply-chain.md) | Control pipe transport, service installation, supply-chain locking | Accepted |
 | [0018](ADR-0018-licensing.md) | Licensing: AGPL-3.0-only with commercial dual licence, CLA, trademark policy | Accepted |
+| [0019](ADR-0019-etw-sensor-providers.md) | Shared ETW sensor engine; file, registry, network and image-load providers; Foundry telemetry stage | Accepted |

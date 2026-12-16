@@ -57,12 +57,8 @@ internal static class ServiceComposition
         builder.Services.AddSingleton<IHealthHistoryStore, SqliteHealthHistoryStore>();
         builder.Services.AddSingleton<ISettingsStore, SqliteSettingsStore>();
 
-        // Sensors: real providers are registered as IEventSource; everything else is described, never faked.
-        builder.Services.AddSingleton<IEventSource>(sp => new EtwProcessEventSource(
-            new EtwProcessSourceOptions { CaptureCommandLine = sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value.CaptureCommandLine },
-            time: sp.GetRequiredService<TimeProvider>(),
-            paths: new DevicePathConverter()));
-        builder.Services.AddSingleton(sp => new SensorRegistry(sp.GetServices<IEventSource>(), SensorCatalog.Unavailable()));
+        // Sensors: real providers run; switched-off and unimplemented ones are described, never faked.
+        builder.Services.AddSingleton(sp => CreateSensors(sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value, sp.GetRequiredService<TimeProvider>()));
         builder.Services.AddSingleton<ProcessLineageTracker>();
 
         // Health
@@ -85,5 +81,34 @@ internal static class ServiceComposition
         builder.Services.AddHostedService<SensorHostService>();
         builder.Services.AddHostedService<HealthMonitorService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ControlPipeServer>());
+    }
+
+    /// <summary>Builds the sensor set from configuration. Each ETW sensor has its own session (loss isolation).</summary>
+    internal static SensorRegistry CreateSensors(LuavServiceOptions options, TimeProvider time)
+    {
+        var paths = new DevicePathConverter();
+        var sources = new List<IEventSource>
+        {
+            new EtwProcessEventSource(new EtwProcessSourceOptions { CaptureCommandLine = options.CaptureCommandLine }, time, paths),
+        };
+        var described = new List<SensorDescriptor>(SensorCatalog.Unavailable());
+
+        void Optional(bool enabled, string id, string key, Func<IEventSource> create)
+        {
+            if (enabled)
+            {
+                sources.Add(create());
+            }
+            else
+            {
+                described.Add(SensorCatalog.Disabled(id, $"Luav:Sensors:{key}=false"));
+            }
+        }
+
+        Optional(options.Sensors.ImageLoads, EtwImageLoadEventSource.Id, nameof(SensorSwitches.ImageLoads), () => new EtwImageLoadEventSource(time: time, paths: paths));
+        Optional(options.Sensors.File, EtwFileEventSource.Id, nameof(SensorSwitches.File), () => new EtwFileEventSource(time: time, paths: paths));
+        Optional(options.Sensors.Registry, EtwRegistryEventSource.Id, nameof(SensorSwitches.Registry), () => new EtwRegistryEventSource(time: time));
+        Optional(options.Sensors.Network, EtwNetworkEventSource.Id, nameof(SensorSwitches.Network), () => new EtwNetworkEventSource(time: time));
+        return new SensorRegistry(sources, described);
     }
 }

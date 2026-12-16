@@ -101,3 +101,17 @@ boundaries, service option validation), `Regression` (fixed defects) or `Integra
   separate security scanner yet.
 - Baselines are per machine and stored locally; CI runners start without history.
 - The `+dirty` revision does not identify *which* uncommitted state was verified; the record's change list does.
+
+## Telemetry stage (ADR-0019)
+
+After the runtime check, a cycle runs `LUAV.Probe --sensors all --exercise` (own ETW session names, so an installed
+service is not disturbed). The probe performs harmless controlled actions (a temp file, a volatile `HKCU` key, a
+loopback TCP connection, `cmd.exe /c exit 0`) and Foundry records per sensor: started, time to running, events
+delivered, dropped, provider-lost, rejected, filtered, final state, clean-stop time, and the probe's CPU and memory.
+
+- **Elevated**: any sensor that does not start, misses its controlled action, loses events or does not stop cleanly
+  fails the cycle (`telemetry: …` in failed checks).
+- **Not elevated** (CI, normal dev shell): recorded as `NotVerified`; the run still checks that every sensor reported
+  `Unavailable`. A sensor claiming to run without administrator rights fails the cycle.
+- `--no-telemetry` skips the stage; `--telemetry-seconds <n>` sets its length (default 20).
+- `LUAV.Foundry telemetry` runs only this stage and writes `.foundry/runs/telemetry-*/result.json`.

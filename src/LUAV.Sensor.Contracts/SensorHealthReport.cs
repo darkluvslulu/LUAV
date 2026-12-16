@@ -14,6 +14,7 @@ namespace LUAV.Sensor.Contracts;
 /// <param name="MeanNormalizeMicros">Mean normalisation + validation + enrichment time per event (µs).</param>
 /// <param name="RecoveryAttempts">Times the provider was restarted after an unexpected failure.</param>
 /// <param name="LastRejectReason">Why the most recent raw event was rejected, if any.</param>
+/// <param name="Filtered">Raw events discarded by design before queueing (coalesced duplicates, unresolvable file names). Not loss.</param>
 public sealed record SensorMetrics(
     long Received,
     long Delivered,
@@ -27,7 +28,8 @@ public sealed record SensorMetrics(
     double MaxIngestLatencyMs,
     double MeanNormalizeMicros,
     int RecoveryAttempts,
-    string? LastRejectReason = null)
+    string? LastRejectReason = null,
+    long Filtered = 0)
 {
     /// <summary>Empty metrics.</summary>
     public static SensorMetrics Empty { get; } = new(0, 0, 0, null, 0, 0, 0, 0, 0, 0, 0, 0);

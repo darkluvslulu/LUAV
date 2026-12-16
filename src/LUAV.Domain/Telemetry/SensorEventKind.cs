@@ -14,4 +14,7 @@ public enum SensorEventKind
 
     /// <summary>Network activity.</summary>
     Network,
+
+    /// <summary>Executable image (EXE or DLL) loads.</summary>
+    Image,
 }
