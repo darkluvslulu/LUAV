@@ -47,13 +47,26 @@ public sealed class ArchiveInspector(FileInspectorOptions options, ArchiveBudget
                 }
                 else
                 {
-                    budget.TryTake(data.Length);
-                    CheckRatio("gzip member", data.Length, src.Length, findings, limits);
-                    children.Add(inspectMember("gzip-member", data, timeout.Token));
+                    if (!budget.TryTake(data.Length))
+                    {
+                        limits.Add($"total decompressed size limit ({options.MaxArchiveTotalBytes} bytes) reached");
+                    }
+                    else
+                    {
+                        CheckRatio("gzip member", data.Length, src.Length, findings, limits);
+                        children.Add(inspectMember("gzip-member", data, timeout.Token));
+                    }
                 }
             }
             else
             {
+                // .NET reads the whole central directory into memory when the archive is opened, so check what
+                // the end record declares first.
+                if (CentralDirectoryProblem(src, options) is { } directory)
+                {
+                    return Done(StageStatus.LimitReached, directory, children, findings);
+                }
+
                 using var zip = new ZipArchive(new ByteSourceStream(src), ZipArchiveMode.Read, leaveOpen: false);
                 var count = 0;
                 foreach (var entry in zip.Entries)
@@ -122,10 +135,65 @@ public sealed class ArchiveInspector(FileInspectorOptions options, ArchiveBudget
         {
             return Done(StageStatus.Failed, $"Archive is corrupt or uses an unsupported method: {ex.Message}", children, findings);
         }
+        catch (Exception ex) when (ex is NotSupportedException or IOException)
+        {
+            // Unsupported compression methods and reads past a truncated source.
+            return Done(StageStatus.Failed, $"Archive could not be read: {ex.Message}", children, findings);
+        }
 
         return Done(limits.Count > 0 ? StageStatus.LimitReached : StageStatus.Completed,
             limits.Count > 0 ? string.Join("; ", limits.Take(5)) : $"{children.Count} member(s) inspected",
             children, findings);
+    }
+
+    /// <summary>Most central-directory bytes an archive may declare before it is opened.</summary>
+    public const long MaxCentralDirectoryBytes = 16L * 1024 * 1024;
+
+    /// <summary>Why the central directory declared by the ZIP end record is too large to open, or null.</summary>
+    internal static string? CentralDirectoryProblem(ByteSource src, FileInspectorOptions options)
+    {
+        // The end record is in the last 22 + 65,535 bytes (record plus maximum comment).
+        var tailLength = (int)Math.Min(src.Length, 22 + 65_535);
+        var tail = new byte[tailLength];
+        if (!src.TryReadExact(src.Length - tailLength, tail))
+        {
+            return null; // Let the ZIP reader report the damage.
+        }
+
+        for (var i = tailLength - 22; i >= 0; i--)
+        {
+            if (System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(i)) != 0x0605_4B50)
+            {
+                continue;
+            }
+
+            long entries = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(i + 10));
+            long size = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(i + 12));
+            if ((entries == 0xFFFF || size == 0xFFFF_FFFF) && i >= 20
+                && System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(i - 20)) == 0x0706_4B50)
+            {
+                // ZIP64: the locator points at the ZIP64 end record, which holds 64-bit counts.
+                var record = new byte[56];
+                var at = (long)System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(tail.AsSpan(i - 12));
+                if (at >= 0 && at <= src.Length - 56 && src.TryReadExact(at, record)
+                    && System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(record) == 0x0606_4B50)
+                {
+                    entries = (long)Math.Min(System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(32)), long.MaxValue);
+                    size = (long)Math.Min(System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(40)), long.MaxValue);
+                }
+            }
+
+            if (size > MaxCentralDirectoryBytes)
+            {
+                return $"central directory declares {size} bytes (limit {MaxCentralDirectoryBytes}); not opened";
+            }
+
+            // Members beyond the limit are not inspected anyway; refuse directories far past it before loading them.
+            var ceiling = Math.Max(1024L, (long)options.MaxArchiveEntries * 4);
+            return entries > ceiling ? $"central directory declares {entries} entries (limit {options.MaxArchiveEntries}); not opened" : null;
+        }
+
+        return null;
     }
 
     private static ArchiveOutcome Done(StageStatus status, string detail, List<InspectionResult> children, List<Finding> findings)
@@ -140,7 +208,7 @@ public sealed class ArchiveInspector(FileInspectorOptions options, ArchiveBudget
                     DetectionResult.Create(
                         "archive.member-detection", 1, top?.Severity ?? Severity.Medium, c.Confidence ?? Confidence.Create(0.5).Value,
                         Truncate($"Archive member '{Clip(c.Path)}' is {c.Verdict}: {c.Reason}", 1000),
-                        [EvidenceReference.Create(EvidenceKind.InspectionFinding, c.ScanId.ToString(), $"member {Clip(c.Path)} sha256 {c.File?.Sha256}").Value],
+                        [EvidenceReference.Create(EvidenceKind.ArchiveMember, c.ScanId.ToString(), $"member {Clip(c.Path)} sha256 {c.File?.Sha256}").Value],
                         top?.Category ?? "archive").Value,
                     Definitive: c.Verdict == InspectionVerdict.Malicious));
             }

@@ -30,11 +30,14 @@ the reason. Nothing is skipped silently.
 * One handle is opened with `FileShare.Read`, so no other process can write while LUAV reads. If another process
   already has the file open for writing (sharing violation), LUAV reopens it shared, and the stability check then
   **re-hashes** the content.
-* The stability check compares size, last-write time, the hash (when shared), whether the path still exists, and
-  whether the path still resolves to the same volume and file id. Any difference makes the result `Incomplete`. All
+* The stability check compares size, last-write time and the hash (when shared). In every mode it also checks that
+  the path still exists and still resolves to the same volume and file id. With writers denied, Windows also refuses
+  to rename any folder above the file, because the handle lacks `FILE_SHARE_DELETE`. Any difference makes the result `Incomplete`. All
   detections, findings, signature and PE data are cleared, because they may describe different bytes.
-* Authenticode and YARA-X read through the same handle (YARA-X via a read-only memory map of it), so they see the
-  bytes that were hashed.
+* Authenticode and YARA-X read through the same handle, so they see the bytes that were hashed. YARA-X scans a
+  read-only memory map only when writers are denied. A shared file could be truncated, and a mapped page past the new
+  end would crash the process inside native code. Shared files are therefore copied privately (up to 64 MB) and
+  scanned from the copy, and larger shared files are `LimitReached`.
 * Symbolic links and junctions are followed to their final target, and a weak `file.link-followed` finding records it.
   Directory scans (`FileScanner`) do not follow reparse points.
 * Cloud placeholders (recall-on-access) are not hydrated: inspection fails with that reason.
@@ -71,8 +74,9 @@ the verdict. A scan that could not finish is never `Clean`.
   signed software can be malicious, and unsigned software is not malicious by default.
 * YARA-X: rule metadata (`verdict`, `severity`, `confidence`, `category`, `description`) drives the detection. Without
   metadata a match is suspicious at 0.5.
-* Every detection lists evidence references (`InspectionFinding` ids, SHA-256, YARA rule, child scan id) that exist in
-  the same result. Tests assert this.
+* Every detection lists evidence that resolves inside the same result: an `InspectionFinding` id, `FileContent` (the
+  file's SHA-256) or `ArchiveMember` (a member's scan id). `M5AuditTests` asserts this; before the M5 audit, hash,
+  EICAR and member evidence did not resolve.
 
 These numbers are a documented, deterministic starting point, not a calibrated probability. Calibration needs a
 labelled corpus in a VM (roadmap).
@@ -80,7 +84,7 @@ labelled corpus in a VM (roadmap).
 ## PE parser
 
 `PeParser` reads through a bounds-checked `ByteSource`, never the whole file, and never trusts an offset or a count.
-Caps: 96 sections, 1,024 import libraries, 65,536 imported functions, 4,096 exports, and entropy over at most 32 MB.
+Caps: 96 sections, 1,024 import libraries, 65,536 imported functions, 4,096 exports, entropy over at most 32 MB per section and min(64 MB, 2 × file size) in total (section ranges can overlap). A section is executable only if it has `IMAGE_SCN_MEM_EXECUTE`; `CNT_CODE` alone does not count.
 It parses DOS, PE signature, COFF, the optional header (PE32 and PE32+), sections (permissions, sizes, alignment,
 entropy, overlaps), imports and exports, resources (presence), the debug directory (CodeView PDB path), the certificate
 table (bounds and structure), overlay size and the timestamp. A structural impossibility is an anomaly, not an
@@ -104,7 +108,9 @@ It never claims an online check that did not happen.
 
 ZIP (and OOXML containers) and gzip are inspected **in memory only**. Nothing is extracted to disk. The limits are:
 nesting depth 3, 10,000 members, 64 MB per member, 512 MB in total across all nesting levels, a 200:1 compression ratio
-(checked for members of 1 MB or more), and 60 s. Members that decompress beyond their declared size are refused.
+(checked for members of 1 MB or more), and 60 s. Before a ZIP is opened, its end record (including ZIP64) is read, and a
+central directory over 16 MB, or with more than 4 × the member limit, is refused unopened. .NET would otherwise load
+all of it into memory. Unsupported compression methods and read errors fail the stage instead of the inspection. Members that decompress beyond their declared size are refused.
 Encrypted members, path-traversal names and corrupt archives are reported. Reaching any limit makes the archive stage
 `LimitReached`, so the result cannot be `Clean`. Detections in members roll up to the archive as
 `archive.member-detection`, with the member's scan id as evidence.
@@ -137,7 +143,8 @@ Without the library, the YARA stage is `Unavailable` and is named in every resul
 Schema v2 adds `inspections` (one row per file or archive member, with `parent_scan_id`) and `inspection_detections`.
 They store hashes, size, format, verdict, confidence, reason, engine and rule-set versions, timestamps, stage outcomes,
 findings, signature JSON and detection evidence. File content is never stored. Archive members are written in the same
-transaction (up to 10,000 rows).
+transaction (up to 10,000 rows). If a result has more rows, the rest are not stored, and the store reports
+`storage.inspection.partial`, so the Persistence stage is `Failed` rather than silently incomplete.
 
 ## Performance (this machine, 2026-12-16)
 

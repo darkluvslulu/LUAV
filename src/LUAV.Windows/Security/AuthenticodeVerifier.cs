@@ -172,6 +172,27 @@ public sealed unsafe partial class AuthenticodeVerifier(RevocationMode revocatio
         return Run(&data, SignatureLocation.Catalog, mode, retry: m => RunCatalog(cat, m)).Info;
     }
 
+    /// <summary>
+    /// Maps a WinVerifyTrust result to a status (revocation-unavailable codes are handled before this, by retrying
+    /// without revocation). Public for tests.
+    /// </summary>
+    public static SignatureStatus Classify(int code) => code switch
+    {
+        0 => SignatureStatus.Valid,
+        TrustENoSignature or TrustESubjectFormUnknown or TrustEProviderUnknown => SignatureStatus.NotSigned,
+        TrustEBadDigest => SignatureStatus.Invalid,
+        CertERevoked => SignatureStatus.Revoked,
+        CertEExpired => SignatureStatus.Expired,
+        CertEUntrustedRoot or CertEChaining or CertEUntrustedTestRoot or TrustEExplicitDistrust or TrustESubjectNotTrusted or CryptESecuritySettings => SignatureStatus.Untrusted,
+        _ when IsMalformedSignature(code) => SignatureStatus.Invalid,
+        _ => SignatureStatus.Incomplete,
+    };
+
+    // Signature data that cannot be decoded: ASN.1 errors (CRYPT_E_ASN1_*), CRYPT_E_BAD_ENCODE and CRYPT_E_BAD_MSG.
+    // Other 0x8009xxxx codes are file, key or provider errors and say nothing about the signature.
+    private static bool IsMalformedSignature(int code) =>
+        (uint)code is (>= 0x8009_3100 and <= 0x8009_31FF) or 0x8009_2002 or 0x8009_200D;
+
     private static WintrustData NewData(RevocationMode mode, uint choice, void* union) => new()
     {
         CbStruct = (uint)sizeof(WintrustData),
@@ -238,7 +259,7 @@ public sealed unsafe partial class AuthenticodeVerifier(RevocationMode revocatio
             case TrustEExplicitDistrust or TrustESubjectNotTrusted or CryptESecuritySettings:
                 return (code, Info(SignatureStatus.Untrusted, false, "The publisher or certificate is distrusted by local policy."));
             default:
-                return ((code & 0xFFFF_0000) == unchecked((int)0x8009_0000)
+                return (IsMalformedSignature(code)
                     ? (code, Info(SignatureStatus.Invalid, false, $"Malformed signature data ({Hex(code)})."))
                     : (code, Info(SignatureStatus.Incomplete, false, $"Trust provider returned {Hex(code)}; no conclusion.")));
         }

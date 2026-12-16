@@ -60,3 +60,18 @@ content rules (`IContentRule`, `EicarRule`) and reported only Completed or not.
   where the DLL has been installed and verified.
 * Remaining work: an on-demand scan command over IPC (needs the Operate role), script and document parsers, a labelled
   clean corpus of 1,000 files or more in a VM for false-positive measurement, and calibration.
+
+## Amendment: M5 audit (2026-12-16)
+
+The audit ([M5_AUDIT.md](../security/M5_AUDIT.md)) changed these points of the decision.
+
+* **YARA-X input.** YARA-X maps the file only when writers are denied. When the file is shared, it scans a private
+  copy (up to 64 MB) instead, because a mapped page truncated by another process ends the process inside native code.
+* **PE executable flag.** A section counts as executable only if it has `IMAGE_SCN_MEM_EXECUTE`.
+* **Entropy reads.** These are budgeted across the whole image, because section ranges can overlap.
+* **ZIP central directory.** Its size is checked from the end record before the archive is opened.
+* **Evidence.** A new `ArchiveMember` evidence kind was added. Hash and EICAR evidence now cite the file's SHA-256
+  (`FileContent`).
+* **Malformed Authenticode signatures.** These are classified Invalid from an explicit list of codes. Other
+  `0x8009xxxx` provider errors stay Incomplete.
+* **Storage.** It reports `storage.inspection.partial` when the row cap drops archive members.

@@ -141,11 +141,13 @@ public sealed class KnownHashRule(HashIntelligence intelligence) : IStaticRule
         }
 
         var test = hit.Category == "test-file";
+        // List entries come from a file: keep what they contribute within the evidence and explanation limits.
+        var name = hit.Name.Length <= 200 ? hit.Name : hit.Name[..200] + "…";
         yield return new RuleOutcome(
             DetectionResult.Create(
                 Descriptor.Id, Descriptor.Version, test ? Severity.Informational : Descriptor.Severity, Confidence.Create(1.0).Value,
-                test ? $"{hit.Name} (harmless test file, detected by convention)." : $"Known file: {hit.Name}.",
-                [EvidenceReference.Create(EvidenceKind.InspectionFinding, "hash.sha256", $"SHA-256 {context.Sha256} matches '{hit.Name}' ({intelligence.Version})").Value],
+                test ? $"{name} (harmless test file, detected by convention)." : $"Known file: {name}.",
+                [EvidenceReference.Create(EvidenceKind.FileContent, context.Sha256, $"SHA-256 matches '{name}' ({intelligence.Version})").Value],
                 test ? "test-file" : hit.Category).Value,
             Definitive: hit.Malicious);
     }
@@ -187,7 +189,7 @@ public sealed class EicarContentRule : IStaticRule
         yield return new RuleOutcome(
             DetectionResult.Create(
                 Descriptor.Id, Descriptor.Version, Severity.Informational, Confidence.Create(1.0).Value, Descriptor.Description,
-                [EvidenceReference.Create(EvidenceKind.InspectionFinding, "content.eicar", "EICAR string at offset 0").Value],
+                [EvidenceReference.Create(EvidenceKind.FileContent, context.Sha256, "EICAR string at offset 0").Value],
                 "test-file").Value,
             Definitive: true);
     }
@@ -226,11 +228,16 @@ public sealed class YaraMatchRule : IStaticRule
                 DetectionResult.Create(
                     id.Length <= 128 ? id : id[..128], 1, severity, confidence,
                     meta.TryGetValue("description", out var d) && !string.IsNullOrWhiteSpace(d) ? d : $"YARA-X rule {m.Rule} matched.",
-                    [EvidenceReference.Create(EvidenceKind.InspectionFinding, $"yara.{m.Rule}"[..Math.Min(128, 5 + m.Rule.Length)], $"Rule {m.Namespace}.{m.Rule} matched").Value],
+                    [EvidenceReference.Create(EvidenceKind.InspectionFinding, $"yara.{m.Rule}"[..Math.Min(128, 5 + m.Rule.Length)], RuleText.Clip($"Rule {m.Namespace}.{m.Rule} matched", 512)).Value],
                     meta.TryGetValue("category", out var cat) && cat.Length is > 0 and <= 64 ? cat : "yara").Value,
                 Definitive: malicious);
         }
     }
+}
+
+internal static class RuleText
+{
+    public static string Clip(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
 }
 
 /// <summary>A signed file whose signature does not verify (tampered after signing) or whose certificate was revoked.</summary>

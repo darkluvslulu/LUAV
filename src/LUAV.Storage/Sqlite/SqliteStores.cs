@@ -312,7 +312,8 @@ public sealed partial class SqliteSettingsStore(LuavDatabase db, TimeProvider ti
 /// <summary>SQLite-backed inspection results. Archive members are stored as rows linked to their parent.</summary>
 public sealed class SqliteInspectionStore(LuavDatabase db) : IInspectionStore
 {
-    private const int MaxMembersStored = 10_000;
+    /// <summary>Most rows (the result plus its archive members) stored for one inspection.</summary>
+    public const int MaxRowsPerResult = 10_000;
 
     /// <inheritdoc />
     public async Task<Result> AddAsync(InspectionResult result, CancellationToken ct)
@@ -323,7 +324,7 @@ public sealed class SqliteInspectionStore(LuavDatabase db) : IInspectionStore
         var stored = 0;
         async Task Insert(InspectionResult r, Guid? parent)
         {
-            if (++stored > MaxMembersStored)
+            if (++stored > MaxRowsPerResult)
             {
                 return;
             }
@@ -360,7 +361,10 @@ public sealed class SqliteInspectionStore(LuavDatabase db) : IInspectionStore
         {
             await Insert(result, null).ConfigureAwait(false);
             await tx.CommitAsync(ct).ConfigureAwait(false);
-            return Result.Success();
+            // Rows past the cap are not written; say so rather than report the result as fully stored.
+            return stored > MaxRowsPerResult
+                ? new Error("storage.inspection.partial", $"Stored {MaxRowsPerResult} of {stored} rows (the result and its archive members); the rest were not stored.")
+                : Result.Success();
         }
         catch (SqliteException ex)
         {

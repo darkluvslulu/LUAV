@@ -155,7 +155,7 @@ public sealed class FileInspector
                 modified = File.GetLastWriteTimeUtc(handle);
                 id = _fileSystem?.GetId(handle);
             }
-            catch (IOException ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
             {
                 run.Stage(InspectionStage.Identity, StageStatus.Failed, sw, $"File metadata unreadable: {ex.Message}");
                 return Finish(run, null, FileFormat.Unknown, null, null, [], changed: false);
@@ -194,7 +194,7 @@ public sealed class FileInspector
             // 5–9. Content analysis shared with in-memory inspection.
             var analysis = Analyze(run, src, prefix, sha256, length, format, Path.GetFileName(path), depth: 0, new ArchiveBudget(_options.MaxArchiveTotalBytes), sw,
                 verifySignature: () => _signatures is null ? null : _signatures.Verify(handle, path, ct),
-                yaraScan: () => ScanHandle(handle, length, ct),
+                yaraScan: () => ScanHandle(handle, length, stable, ct),
                 ct);
 
             // 10. Stability: has the file changed under us?
@@ -210,15 +210,18 @@ public sealed class FileInspector
                 {
                     var (again, _, _) = Hash(src, ct, sha512: false);
                     why = again != sha256 ? "content changed (SHA-256 differs on re-read)" : null;
-                    if (why is null && !File.Exists(path))
-                    {
-                        why = "the file was deleted or renamed during inspection";
-                    }
+                }
 
-                    if (why is null && _fileSystem is not null && id is not null && !SamePathTarget(path, id))
-                    {
-                        why = "the path now refers to a different file (replaced)";
-                    }
+                // Denying writers does not stop a parent folder being renamed and another file put at this path, so
+                // the path is always re-resolved to the file that was inspected.
+                if (why is null && !File.Exists(path))
+                {
+                    why = "the file was deleted or renamed during inspection";
+                }
+
+                if (why is null && _fileSystem is not null && id is not null && !SamePathTarget(path, id))
+                {
+                    why = "the path now refers to a different file (replaced)";
                 }
 
                 changed = why is not null;
@@ -355,13 +358,23 @@ public sealed class FileInspector
         {
             run.Stage(InspectionStage.YaraScan, StageStatus.Unavailable, sw, "YARA-X is not configured.");
         }
-        else if (length > _options.MaxYaraBytes)
+        else if (length > Math.Min(_options.MaxYaraBytes, int.MaxValue))
         {
             run.Stage(InspectionStage.YaraScan, StageStatus.LimitReached, sw, $"{length} bytes exceeds the YARA-X limit of {_options.MaxYaraBytes}.");
         }
         else
         {
-            var y = yaraScan();
+            YaraScanOutcome y;
+            try
+            {
+                y = yaraScan();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OverflowException or ArgumentException)
+            {
+                // Mapping a file that shrank, or one too large to address, must fail this stage, not the inspection.
+                y = new YaraScanOutcome(StageStatus.Failed, [], $"YARA-X input could not be mapped: {ex.Message}");
+            }
+
             yaraMatches = y.Matches;
             run.Stage(InspectionStage.YaraScan, y.Status, sw, y.Detail ?? $"{y.Matches.Count} match(es) with {_yara.Version}");
             foreach (var m in y.Matches)
@@ -509,11 +522,27 @@ public sealed class FileInspector
         }
     }
 
-    private unsafe YaraScanOutcome ScanHandle(SafeFileHandle handle, long length, CancellationToken ct)
+    private unsafe YaraScanOutcome ScanHandle(SafeFileHandle handle, long length, bool writersDenied, CancellationToken ct)
     {
         if (length == 0)
         {
             return _yara!.Scan([], _options.YaraTimeout, ct);
+        }
+
+        if (!writersDenied)
+        {
+            // Another process may truncate the file. A mapped page past the new end raises an in-page error inside
+            // native code, which ends the process, so scan a bounded private copy instead of the mapping.
+            if (length > MaxSharedYaraCopy)
+            {
+                return new YaraScanOutcome(StageStatus.LimitReached, [], $"File is open for writing elsewhere and larger than {MaxSharedYaraCopy} bytes; not mapped.");
+            }
+
+            var copy = new byte[length];
+            var read = RandomAccess.Read(handle, copy, 0);
+            return read != length
+                ? new YaraScanOutcome(StageStatus.Failed, [], $"Read {read} of {length} bytes (file truncated during inspection?).")
+                : _yara!.Scan(copy, _options.YaraTimeout, ct);
         }
 
         // Map the same handle read-only: no second open by path, no full copy into managed memory.
@@ -530,6 +559,9 @@ public sealed class FileInspector
             view.SafeMemoryMappedViewHandle.ReleasePointer();
         }
     }
+
+    /// <summary>Largest file copied (rather than mapped) for YARA-X when writers could not be denied.</summary>
+    public const long MaxSharedYaraCopy = 64L * 1024 * 1024;
 
     private YaraScanOutcome ScanMemory(ReadOnlySpan<byte> data, CancellationToken ct) => _yara!.Scan(data, _options.YaraTimeout, ct);
 

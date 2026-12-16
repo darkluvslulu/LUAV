@@ -204,3 +204,22 @@ public sealed class AuthenticodeVerifierTests : IDisposable
         return image;
     }
 }
+/// <summary>Audit: trust-provider result mapping (a detection depends on it).</summary>
+[Trait("Category", "Security")]
+public sealed class AuthenticodeClassificationTests
+{
+    // A provider error that is not about the signature itself must never be reported as an invalid (tampered) signature.
+    [Theory]
+    [InlineData(unchecked((int)0x80092003), SignatureStatus.Incomplete)] // CRYPT_E_FILE_ERROR
+    [InlineData(unchecked((int)0x80096005), SignatureStatus.Incomplete)] // TRUST_E_TIME_STAMP
+    [InlineData(unchecked((int)0x8009000F), SignatureStatus.Incomplete)] // NTE_EXISTS
+    [InlineData(unchecked((int)0x80096010), SignatureStatus.Invalid)]    // TRUST_E_BAD_DIGEST
+    [InlineData(unchecked((int)0x80093102), SignatureStatus.Invalid)]    // CRYPT_E_ASN1_BADTAG (malformed signature)
+    [InlineData(unchecked((int)0x80092002), SignatureStatus.Invalid)]    // CRYPT_E_BAD_ENCODE
+    [InlineData(unchecked((int)0x800B0100), SignatureStatus.NotSigned)]  // TRUST_E_NOSIGNATURE
+    [InlineData(unchecked((int)0x800B010C), SignatureStatus.Revoked)]    // CERT_E_REVOKED
+    [InlineData(unchecked((int)0x800B0109), SignatureStatus.Untrusted)]  // CERT_E_UNTRUSTEDROOT
+    [InlineData(0, SignatureStatus.Valid)]
+    public void Trust_provider_codes_map_conservatively(int code, SignatureStatus expected) =>
+        Assert.Equal(expected, AuthenticodeVerifier.Classify(code));
+}

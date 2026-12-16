@@ -147,4 +147,23 @@ public sealed class YaraXIntegrationTests : IDisposable
         Assert.Contains(engine.Version, r.RuleSetVersion, StringComparison.Ordinal);
         Assert.Contains(r.Stages, s => s.Stage == InspectionStage.YaraScan && s.Status == StageStatus.Completed);
     }
+
+    // Audit: a file held open for writing by another process is scanned from a private copy, not a mapping that a
+    // truncation could turn into an in-page error inside native code.
+    [Fact]
+    public async Task File_open_for_writing_elsewhere_is_scanned_from_a_copy()
+    {
+        RequireLibrary();
+        using var engine = new YaraEngine();
+        engine.LoadDirectory(RulesDir(("a.yar", Rule)));
+        var hashes = new HashIntelligence();
+        var inspector = new FileInspector(new FileInspectorOptions(), hashes, BuiltInRules.Create(hashes), engine);
+        var path = Path.Combine(_dir, "busy.txt");
+        await File.WriteAllTextAsync(path, "busy LUAV-YARA-INTEGRATION busy", Encoding.ASCII, Ct);
+        using var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        var r = await inspector.InspectFileAsync(path, Ct);
+        Assert.Contains("open for writing elsewhere", Assert.Single(r.Stages, s => s.Stage == InspectionStage.Identity).Detail, StringComparison.Ordinal);
+        Assert.Equal(StageStatus.Completed, Assert.Single(r.Stages, s => s.Stage == InspectionStage.YaraScan).Status);
+        Assert.Contains(r.Detections, d => d.RuleId == "yara:default.luav_marker");
+    }
 }

@@ -6,8 +6,8 @@ namespace LUAV.Detection.Pe;
 public sealed record PeSection(
     string Name, uint VirtualAddress, uint VirtualSize, uint PointerToRawData, uint SizeOfRawData, uint Characteristics)
 {
-    /// <summary>IMAGE_SCN_MEM_EXECUTE.</summary>
-    public bool Executable => (Characteristics & 0x2000_0000) != 0 || (Characteristics & 0x0000_0020) != 0;
+    /// <summary>IMAGE_SCN_MEM_EXECUTE only: CNT_CODE describes content, not the protection the loader applies.</summary>
+    public bool Executable => (Characteristics & 0x2000_0000) != 0;
 
     /// <summary>IMAGE_SCN_MEM_WRITE.</summary>
     public bool Writable => (Characteristics & 0x8000_0000) != 0;
@@ -116,6 +116,9 @@ public static class PeParser
 
     /// <summary>Cap on bytes per section used for entropy.</summary>
     public const long MaxEntropyBytes = 32L * 1024 * 1024;
+
+    /// <summary>Most bytes read for entropy across all sections of one image (also at most twice the file size).</summary>
+    public const long MaxEntropyBytesTotal = 64L * 1024 * 1024;
 
     /// <summary>True when the content starts with "MZ".</summary>
     public static bool LooksLikePe(ReadOnlySpan<byte> prefix) => prefix.Length >= 2 && prefix[0] == (byte)'M' && prefix[1] == (byte)'Z';
@@ -472,10 +475,19 @@ public static class PeParser
 
         if (measureEntropy)
         {
+            // Section ranges may overlap (hostile input), so budget the bytes read across the whole image.
+            var budget = Math.Min(MaxEntropyBytesTotal, 2 * src.Length);
             for (var i = 0; i < sections.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
-                sections[i] = sections[i] with { Entropy = Entropy(src, sections[i].PointerToRawData, Math.Min(sections[i].SizeOfRawData, MaxEntropyBytes)) };
+                var take = Math.Min(Math.Min(sections[i].SizeOfRawData, MaxEntropyBytes), budget);
+                if (take <= 0)
+                {
+                    continue;
+                }
+
+                sections[i] = sections[i] with { Entropy = Entropy(src, sections[i].PointerToRawData, take, ct) };
+                budget -= take;
             }
         }
 
@@ -505,7 +517,10 @@ public static class PeParser
     }
 
     /// <summary>Shannon entropy (bits/byte) of a range, read in chunks; null for an empty or unreadable range.</summary>
-    public static double? Entropy(ByteSource src, long offset, long length)
+    public static double? Entropy(ByteSource src, long offset, long length) => Entropy(src, offset, length, CancellationToken.None);
+
+    /// <summary>Shannon entropy (bits/byte) of a range, checking for cancellation between chunks.</summary>
+    public static double? Entropy(ByteSource src, long offset, long length, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(src);
         length = Math.Min(length, Math.Max(0, src.Length - offset));
@@ -519,6 +534,7 @@ public static class PeParser
         long done = 0;
         while (done < length)
         {
+            ct.ThrowIfCancellationRequested();
             var n = src.Read(offset + done, buffer.AsSpan(0, (int)Math.Min(buffer.Length, length - done)));
             if (n <= 0)
             {

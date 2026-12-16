@@ -16,6 +16,9 @@ public enum EvidenceKind
 
     /// <summary>A static-inspection finding id (see <c>LUAV.Domain.Inspection.Finding</c>).</summary>
     InspectionFinding,
+
+    /// <summary>An archive member inspected as part of the same result; the id is the member's scan id.</summary>
+    ArchiveMember,
 }
 
 /// <summary>A pointer to preserved evidence supporting a detection. The evidence itself is stored separately.</summary>
