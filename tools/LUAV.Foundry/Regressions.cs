@@ -19,6 +19,10 @@ internal static class RegressionDetector
         ["runtime.peak_private_mb"] = (1.25, 20),
         ["runtime.avg_cpu_percent"] = (2.0, 1.0),
         ["runtime.io_write_kb"] = (2.0, 512),
+        // Static inspection (M5). Lower is better for both; noise floors absorb disk-cache and timer jitter on a
+        // developer machine. Throughput metrics are recorded but not gated (higher is better; not modelled here).
+        ["inspection.pe_inspect_ms"] = (2.0, 5),
+        ["inspection.cancel_ms"] = (3.0, 100),
         ["tests.seconds"] = (1.5, 5),
     };
 

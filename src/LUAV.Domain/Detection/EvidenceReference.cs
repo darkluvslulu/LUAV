@@ -13,6 +13,9 @@ public enum EvidenceKind
 
     /// <summary>An audit record id.</summary>
     AuditRecord,
+
+    /// <summary>A static-inspection finding id (see <c>LUAV.Domain.Inspection.Finding</c>).</summary>
+    InspectionFinding,
 }
 
 /// <summary>A pointer to preserved evidence supporting a detection. The evidence itself is stored separately.</summary>

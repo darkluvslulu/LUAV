@@ -26,6 +26,9 @@ public sealed class LuavServiceOptions
     /// <summary>Which optional ETW sensors run (process start/stop always runs).</summary>
     public SensorSwitches Sensors { get; set; } = new();
 
+    /// <summary>Static inspection engine settings.</summary>
+    public InspectionSettings Inspection { get; set; } = new();
+
     /// <summary>
     /// Optional absolute path of a health snapshot file rewritten on every health evaluation. Null (default) disables
     /// it. Intended for LUAV Foundry runtime verification until the IPC health query exists.

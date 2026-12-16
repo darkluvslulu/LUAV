@@ -118,6 +118,14 @@ CI result of locked restore not yet seen.
 - Code coverage on Microsoft Testing Platform re-established.
 
 **Acceptance criteria:** benchmark and resource baselines committed; no performance claim without them.
+### Static detection v1 (M5) — implemented 2026-12-16 (ADR-0020, [STATIC_INSPECTION.md](../architecture/STATIC_INSPECTION.md))
+Done: engine, single-handle identity and stability check, SHA-256/512, bounded PE parser (fuzzed), Authenticode
+(embedded + catalog), YARA-X C API, archive limits, verdict policy, schema v2, service wiring and health, Foundry
+inspection stage, benchmarks. Still open from the criteria below: the clean corpus of 1,000+ files (VM), a 1 h fuzzing
+campaign, a junction-into-protected-location test, and an on-demand scan command over IPC (Operate role).
+
+<details><summary>Original plan</summary>
+
 ### Static detection v1 (formerly M4)
 - SHA-256, Authenticode/catalog verification, PE parsing (bounded), EICAR, YARA-X spike → integration
   (ADR required), on-demand scan command (Operate role), parser limits, fuzzing.
@@ -127,6 +135,8 @@ CI result of locked restore not yet seen.
 2. Clean corpus (≥1,000 files from a fresh Windows install + common apps) → 0 malicious findings.
 3. Fuzzing campaign for PE parser runs ≥1 h without crash; limits enforced (size/time).
 4. Scan of a path containing a junction does not follow it into protected locations.
+
+</details>
 
 ### M5 — Desktop UI v1
 - Avalonia spike (ADR-0006 verification), then Overview, Protection, Scanning bound to IPC.

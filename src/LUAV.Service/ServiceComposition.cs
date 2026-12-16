@@ -56,6 +56,11 @@ internal static class ServiceComposition
         builder.Services.AddSingleton<IScanHistoryStore, SqliteScanHistoryStore>();
         builder.Services.AddSingleton<IHealthHistoryStore, SqliteHealthHistoryStore>();
         builder.Services.AddSingleton<ISettingsStore, SqliteSettingsStore>();
+        builder.Services.AddSingleton<IInspectionStore, SqliteInspectionStore>();
+
+        // Static inspection (M5): engine plus persistence. Capability parts are reported by the component.
+        builder.Services.AddSingleton(sp => new StaticInspectionComponent(sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value.Inspection));
+        builder.Services.AddSingleton(sp => new LUAV.Detection.Inspection.InspectionService(sp.GetRequiredService<StaticInspectionComponent>().Inspector, sp.GetRequiredService<IInspectionStore>()));
 
         // Sensors: real providers run; switched-off and unimplemented ones are described, never faked.
         builder.Services.AddSingleton(sp => CreateSensors(sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value, sp.GetRequiredService<TimeProvider>()));
@@ -65,6 +70,7 @@ internal static class ServiceComposition
         builder.Services.AddSingleton<IHealthContributor>(sp => sp.GetRequiredService<SensorRegistry>());
         builder.Services.AddSingleton<IHealthContributor>(sp => sp.GetRequiredService<StorageHealth>());
         builder.Services.AddSingleton<IHealthContributor, RestrictedCapabilityHealth>();
+        builder.Services.AddSingleton<IHealthContributor>(sp => sp.GetRequiredService<StaticInspectionComponent>());
         builder.Services.AddSingleton<IHealthContributor>(_ => new DataDirectoryHealth(dataDir, hardening));
         builder.Services.AddSingleton<HealthAggregator>();
         builder.Services.AddSingleton(sp => new HealthSnapshotWriter(sp.GetRequiredService<IOptions<LuavServiceOptions>>().Value.HealthSnapshotPath));

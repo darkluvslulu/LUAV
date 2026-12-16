@@ -36,6 +36,9 @@ public sealed record DetectionResult
     /// <summary>Supporting evidence; never empty.</summary>
     public IReadOnlyList<EvidenceReference> Evidence { get; }
 
+    /// <summary>Rule category (e.g. <c>test-file</c>, <c>malware</c>, <c>pe-structure</c>, <c>signature</c>).</summary>
+    public string Category { get; private init; } = "general";
+
     /// <summary>Creates a validated detection.</summary>
     public static Result<DetectionResult> Create(
         string ruleId,
@@ -43,7 +46,8 @@ public sealed record DetectionResult
         Severity severity,
         Confidence confidence,
         string explanation,
-        IReadOnlyList<EvidenceReference> evidence)
+        IReadOnlyList<EvidenceReference> evidence,
+        string category = "general")
     {
         if (string.IsNullOrWhiteSpace(ruleId) || ruleId.Length > 128)
         {
@@ -70,6 +74,11 @@ public sealed record DetectionResult
             return Error.Validation("detection.evidence.empty", "A detection must reference at least one piece of evidence.");
         }
 
-        return new DetectionResult(ruleId, ruleVersion, severity, confidence, explanation, [.. evidence]);
+        if (string.IsNullOrWhiteSpace(category) || category.Length > 64)
+        {
+            return Error.Validation("detection.category.invalid", "Category is required and at most 64 characters.");
+        }
+
+        return new DetectionResult(ruleId, ruleVersion, severity, confidence, explanation, [.. evidence]) { Category = category };
     }
 }

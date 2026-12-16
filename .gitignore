@@ -481,3 +481,6 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 .foundry/
+
+# YARA-X native library (downloaded separately and verified by SHA-256; see docs/development/BUILDING.md)
+third_party/yara-x/

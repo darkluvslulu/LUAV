@@ -74,5 +74,45 @@ internal static class Migrations
             updated_at TEXT NOT NULL
         ) STRICT;
         """,
+
+        // v2: static inspection results (M5). One row per inspected file or archive member (parent_scan_id links
+        // members to their archive). Content is never stored: hashes, verdict, stage outcomes, findings and detections.
+        """
+        CREATE TABLE inspections(
+            scan_id TEXT PRIMARY KEY,
+            parent_scan_id TEXT REFERENCES inspections(scan_id) ON DELETE CASCADE,
+            path TEXT NOT NULL,
+            sha256 TEXT CHECK (sha256 IS NULL OR length(sha256) = 64),
+            sha512 TEXT CHECK (sha512 IS NULL OR length(sha512) = 128),
+            size INTEGER CHECK (size IS NULL OR size >= 0),
+            format TEXT NOT NULL,
+            verdict INTEGER NOT NULL CHECK (verdict BETWEEN 0 AND 6),
+            confidence REAL CHECK (confidence IS NULL OR confidence BETWEEN 0 AND 1),
+            reason TEXT NOT NULL,
+            engine_version TEXT NOT NULL,
+            ruleset_version TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            completed_at TEXT NOT NULL,
+            stages_json TEXT NOT NULL,
+            findings_json TEXT NOT NULL,
+            signature_json TEXT
+        ) STRICT;
+        CREATE INDEX ix_inspections_started ON inspections(started_at);
+        CREATE INDEX ix_inspections_sha256 ON inspections(sha256);
+        CREATE INDEX ix_inspections_parent ON inspections(parent_scan_id);
+
+        CREATE TABLE inspection_detections(
+            scan_id TEXT NOT NULL REFERENCES inspections(scan_id) ON DELETE CASCADE,
+            ordinal INTEGER NOT NULL,
+            rule_id TEXT NOT NULL,
+            rule_version INTEGER NOT NULL CHECK (rule_version >= 1),
+            category TEXT NOT NULL,
+            severity INTEGER NOT NULL CHECK (severity BETWEEN 0 AND 4),
+            confidence REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
+            explanation TEXT NOT NULL,
+            evidence_json TEXT NOT NULL,
+            PRIMARY KEY (scan_id, ordinal)
+        ) STRICT;
+        """,
     ];
 }

@@ -20,6 +20,7 @@ options for cycle/watch:
   --category <name>   run only tests with trait Category=<name> (Unit, Integration, Security, Performance, Regression)
   --no-runtime        skip launching the service
   --no-telemetry      skip the sensor telemetry stage
+  --no-inspection     skip the static inspection fixture stage
   --telemetry-seconds <n>  telemetry run length (default 20)
   --observe <seconds> runtime observation window after first health report (default 15)
 """;
@@ -158,6 +159,9 @@ static CycleOptions? ParseOptions(List<string> a)
                 break;
             case "--no-telemetry":
                 o = o with { SkipTelemetry = true };
+                break;
+            case "--no-inspection":
+                o = o with { SkipInspection = true };
                 break;
             case "--telemetry-seconds" when i + 1 < a.Count && int.TryParse(a[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var ts) && ts is >= 10 and <= 600:
                 o = o with { TelemetrySeconds = ts };

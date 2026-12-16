@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace LUAV.Foundry;
 
 /// <summary>Options for one verification cycle.</summary>
-internal sealed record CycleOptions(string Configuration, string? Category, bool Force, bool All, bool SkipRuntime, TimeSpan Observe, bool SkipTelemetry = false, int TelemetrySeconds = 20);
+internal sealed record CycleOptions(string Configuration, string? Category, bool Force, bool All, bool SkipRuntime, TimeSpan Observe, bool SkipTelemetry = false, int TelemetrySeconds = 20, bool SkipInspection = false);
 
 /// <summary>
 /// One verification cycle: detect changes, build what they affect, run tests, launch and check the
@@ -122,11 +122,20 @@ internal sealed class Cycle(string root)
             Console.WriteLine($"   telemetry {telemetry.Status}{(telemetry.Problems.Count == 0 ? string.Empty : " — " + telemetry.Problems[0])}");
         }
 
-        var metrics = Metrics(build, tests, runtime, telemetry);
+        // Static inspection regression fixtures (harmless; engine and rule-set versions recorded).
+        var inspection = InspectionStageResult.NotRun(build.Status == StepStatus.Passed ? "Skipped by option." : "Build failed.");
+        if (build.Status == StepStatus.Passed && !o.SkipInspection)
+        {
+            Console.WriteLine("── inspection running static inspection fixtures");
+            inspection = await InspectionVerifier.RunAsync(root, o.Configuration, Path.Combine(_foundry, "runs", id, "inspection"), ct).ConfigureAwait(false);
+            Console.WriteLine($"   inspection {inspection.Status} ({inspection.Fixtures.Count(f => f.Verified && f.Passed)}/{inspection.Fixtures.Count(f => f.Verified)} verified fixtures passed; engine {inspection.EngineVersion ?? "-"})");
+        }
+
+        var metrics = Metrics(build, tests, runtime, telemetry, inspection);
         var (records, _) = History.Load();
         var regressions = RegressionDetector.Detect(metrics, records.Where(r => r.Verdict == Verdicts.Verified).Select(r => r.Metrics));
-        var verdict = Verdicts.Decide(build, tests, runtime, o.Category, telemetry);
-        var failed = FailedChecks(build, tests, runtime, telemetry);
+        var verdict = Verdicts.Decide(build, tests, runtime, o.Category, telemetry, inspection);
+        var failed = FailedChecks(build, tests, runtime, telemetry, inspection);
 
         string? promoted = null;
         if (verdict == Verdicts.Verified)
@@ -152,17 +161,18 @@ internal sealed class Cycle(string root)
             runtime,
             metrics,
             regressions,
-            Capabilities(runtime, telemetry),
+            Capabilities(runtime, telemetry, inspection),
             verdict,
             failed,
             promoted,
-            telemetry);
+            telemetry,
+            inspection);
         History.Save(record);
         SaveSnapshot(LastCycleState, current);
         return record;
     }
 
-    internal static IReadOnlyList<Metric> Metrics(BuildResult build, TestResult tests, RuntimeResult runtime, TelemetryResult? telemetry = null)
+    internal static IReadOnlyList<Metric> Metrics(BuildResult build, TestResult tests, RuntimeResult runtime, TelemetryResult? telemetry = null, InspectionStageResult? inspection = null)
     {
         var m = new List<Metric>();
         if (telemetry is { Status: StepStatus.Passed or StepStatus.Failed, Elevated: true })
@@ -181,6 +191,17 @@ internal sealed class Cycle(string root)
             {
                 m.Add(new("telemetry.probe_peak_private_mb", mem, "MB"));
             }
+        }
+
+        if (inspection is { Status: StepStatus.Passed or StepStatus.Failed })
+        {
+            foreach (var (name, value) in inspection.Measurements.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                m.Add(new(name, value, name.EndsWith("_ms", StringComparison.Ordinal) ? "ms" : name.EndsWith("_mbps", StringComparison.Ordinal) ? "MB/s" : name.EndsWith("_mb", StringComparison.Ordinal) ? "MB" : "s"));
+            }
+
+            m.Add(new("inspection.false_positives", inspection.FalsePositives, "count"));
+            m.Add(new("inspection.missed_detections", inspection.MissedDetections, "count"));
         }
 
         if (build.Status != StepStatus.NotRun)
@@ -218,12 +239,17 @@ internal sealed class Cycle(string root)
         return m;
     }
 
-    internal static IReadOnlyList<string> FailedChecks(BuildResult build, TestResult tests, RuntimeResult runtime, TelemetryResult? telemetry = null)
+    internal static IReadOnlyList<string> FailedChecks(BuildResult build, TestResult tests, RuntimeResult runtime, TelemetryResult? telemetry = null, InspectionStageResult? inspection = null)
     {
         var f = new List<string>();
         if (telemetry is { Status: StepStatus.Failed })
         {
             f.AddRange(telemetry.Problems.Select(p => "telemetry: " + p));
+        }
+
+        if (inspection is { Status: StepStatus.Failed })
+        {
+            f.AddRange(inspection.Problems.Where(p => !p.StartsWith("YARA-X not verified", StringComparison.Ordinal)).Select(p => "inspection: " + p));
         }
 
         if (build.Status == StepStatus.Failed)
@@ -247,10 +273,11 @@ internal sealed class Cycle(string root)
         return f;
     }
 
-    internal static IReadOnlyList<CapabilityCheck> Capabilities(RuntimeResult runtime, TelemetryResult? telemetry = null)
+    internal static IReadOnlyList<CapabilityCheck> Capabilities(RuntimeResult runtime, TelemetryResult? telemetry = null, InspectionStageResult? inspection = null)
     {
         var sensors = runtime.Components.Where(c => c.Component.StartsWith("sensor:", StringComparison.Ordinal)).ToList();
         var t = telemetry ?? TelemetryResult.NotRun("Telemetry stage not run.");
+        var i = inspection ?? InspectionStageResult.NotRun("Inspection stage not run.");
         var tStatus = t.Status switch { StepStatus.Passed => "Verified", StepStatus.Failed => "Failed", _ => "NotVerified" };
         return
         [
@@ -268,14 +295,21 @@ internal sealed class Cycle(string root)
             new("Graceful shutdown", t.StopMs is not null && t.Elevated ? tStatus : "NotVerified", t.StopMs is { } stop && t.Elevated
                 ? $"All ETW sensors stopped cleanly in {stop.ToString(CultureInfo.InvariantCulture)} ms (sensor-level). Service process: {runtime.Shutdown}"
                 : runtime.Shutdown),
-            new("EICAR detection", "UnitTestOnly", "EicarRule is tested in memory (DetectionTests); no end-to-end scan through the service exists yet."),
-            new("Static file inspection", "NotImplemented", "Planned with static detection (roadmap M4)."),
+            new("EICAR detection", Fixture(inspection, "eicar-in-memory"), "Static engine, in memory (on-disk EICAR is quarantined by Defender). Engine and rule-set versions in the inspection stage."),
+            new("Static file inspection", i.Status switch { StepStatus.Passed => "Verified", StepStatus.Failed => "Failed", _ => "NotVerified" }, i.Status == StepStatus.NotRun
+                ? string.Join("; ", i.Problems)
+                : $"{i.Fixtures.Count(x => x.Verified && x.Passed)}/{i.Fixtures.Count(x => x.Verified)} verified fixtures passed (engine {i.EngineVersion}, rules {i.RuleSetVersion}); false positives {i.FalsePositives} and missed {i.MissedDetections} within this fixture set only, not real-world accuracy."),
+            new("YARA-X scanning", i.YaraAvailable ? Fixture(inspection, "yara-match") : "NotVerified", i.YaraAvailable ? "Fixture rule match, non-match and rejected replacement checked." : "YARA-X library not installed; scanning reported unavailable, never simulated."),
+            new("Authenticode verification", Fixture(inspection, "signature-tampered"), "WinVerifyTrust on a signed binary and a tampered copy."),
             new("Behavioural detection", "NotImplemented", "Planned (roadmap M6)."),
             new("Quarantine", "NotImplemented", "Planned (roadmap M7)."),
             new("Restoration", "NotImplemented", "Planned (roadmap M7)."),
             new("Ransomware detection (harmless fixtures)", "NotImplemented", "Planned (roadmap M8). Foundry will never run real malware."),
         ];
     }
+
+    private static string Fixture(InspectionStageResult? inspection, string name) =>
+        inspection?.Fixtures.FirstOrDefault(f => f.Name == name) is { Verified: true } f ? (f.Passed ? "Verified" : "Failed") : "NotVerified";
 
     private static string Describe(ChangeSet c) =>
         c.Initial ? "initial snapshot" : $"{c.Added.Count} added, {c.Modified.Count} modified, {c.Deleted.Count} deleted since last successful build";
@@ -312,11 +346,11 @@ internal static class Verdicts
     /// Verified only when the build passed, a full (uncategorised) test run passed with at least one test,
     /// and the launched service passed its runtime checks. Anything less is not eligible for last known-good.
     /// </summary>
-    public static string Decide(BuildResult build, TestResult tests, RuntimeResult runtime, string? category, TelemetryResult? telemetry = null)
+    public static string Decide(BuildResult build, TestResult tests, RuntimeResult runtime, string? category, TelemetryResult? telemetry = null, InspectionStageResult? inspection = null)
     {
         // A telemetry regression (sensor did not start, missed its controlled action, lost events, did not stop) fails
         // the cycle. Telemetry that could not be verified (not elevated) does not block: it is recorded as NotVerified.
-        if (build.Status != StepStatus.Passed || tests.Status == StepStatus.Failed || runtime.Status == StepStatus.Failed || telemetry?.Status == StepStatus.Failed)
+        if (build.Status != StepStatus.Passed || tests.Status == StepStatus.Failed || runtime.Status == StepStatus.Failed || telemetry?.Status == StepStatus.Failed || inspection?.Status == StepStatus.Failed)
         {
             return Failed;
         }

@@ -14,6 +14,12 @@ using LUAV.Sensor.Contracts;
 using LUAV.Sensor.Providers.Etw;
 using LUAV.Windows.Paths;
 
+if (args is ["inspect-fixtures", ..])
+{
+    Environment.ExitCode = await LUAV.Probe.InspectionFixtures.RunAsync(args[1..]);
+    return;
+}
+
 var seconds = 15;
 var stress = 0;
 var noFlush = false;

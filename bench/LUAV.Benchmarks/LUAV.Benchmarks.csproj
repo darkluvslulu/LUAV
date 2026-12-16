@@ -12,5 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\LUAV.Sensor.Providers\LUAV.Sensor.Providers.csproj" />
+    <ProjectReference Include="..\..\src\LUAV.Detection\LUAV.Detection.csproj" />
+    <Compile Include="..\..\tests\LUAV.Tests.Unit\Fixtures\PeBuilder.cs" Link="Fixtures\PeBuilder.cs" />
   </ItemGroup>
 </Project>

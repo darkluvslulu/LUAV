@@ -7,5 +7,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\LUAV.Sensor.Providers\LUAV.Sensor.Providers.csproj" />
+    <ProjectReference Include="..\..\src\LUAV.Detection\LUAV.Detection.csproj" />
+    <ProjectReference Include="..\..\src\LUAV.Windows\LUAV.Windows.csproj" />
+    <!-- Shared harmless PE fixture builder (same source as the unit tests). -->
+    <Compile Include="..\..\tests\LUAV.Tests.Unit\Fixtures\PeBuilder.cs" Link="Fixtures\PeBuilder.cs" />
   </ItemGroup>
 </Project>

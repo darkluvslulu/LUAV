@@ -1,10 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 using LUAV.Core.Persistence;
 using LUAV.Domain.Detection;
 using LUAV.Domain.Health;
+using LUAV.Domain.Inspection;
 using LUAV.Domain.Results;
 using LUAV.Domain.Scanning;
 
@@ -306,3 +309,117 @@ public sealed partial class SqliteSettingsStore(LuavDatabase db, TimeProvider ti
     [GeneratedRegex("^[a-z0-9._-]{1,128}$", RegexOptions.CultureInvariant)]
     private static partial Regex KeyPattern();
 }
+/// <summary>SQLite-backed inspection results. Archive members are stored as rows linked to their parent.</summary>
+public sealed class SqliteInspectionStore(LuavDatabase db) : IInspectionStore
+{
+    private const int MaxMembersStored = 10_000;
+
+    /// <inheritdoc />
+    public async Task<Result> AddAsync(InspectionResult result, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
+        await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var stored = 0;
+        async Task Insert(InspectionResult r, Guid? parent)
+        {
+            if (++stored > MaxMembersStored)
+            {
+                return;
+            }
+
+            await using (var cmd = Db.Command(c,
+                "INSERT INTO inspections VALUES ($id,$parent,$path,$sha256,$sha512,$size,$format,$verdict,$conf,$reason,$engine,$rules,$start,$end,$stages,$findings,$sig)", tx,
+                ("$id", r.ScanId.ToString()), ("$parent", parent?.ToString()), ("$path", r.Path), ("$sha256", r.File?.Sha256), ("$sha512", r.File?.Sha512),
+                ("$size", r.File?.Size), ("$format", r.Format.ToString()), ("$verdict", (int)r.Verdict), ("$conf", r.Confidence?.Value), ("$reason", r.Reason),
+                ("$engine", r.EngineVersion), ("$rules", r.RuleSetVersion), ("$start", Db.Time(r.StartedAt)), ("$end", Db.Time(r.CompletedAt)),
+                ("$stages", JsonSerializer.Serialize(r.Stages, InspectionJson.Default.IReadOnlyListStageResult)),
+                ("$findings", JsonSerializer.Serialize(r.Findings, InspectionJson.Default.IReadOnlyListFinding)),
+                ("$sig", r.Signature is null ? null : JsonSerializer.Serialize(r.Signature, InspectionJson.Default.SignatureInfo))))
+            {
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            for (var i = 0; i < r.Detections.Count; i++)
+            {
+                var d = r.Detections[i];
+                var evidence = d.Evidence.Select(e => new StoredEvidence(e.Kind.ToString(), e.Id, e.Note)).ToList();
+                await using var cmd = Db.Command(c, "INSERT INTO inspection_detections VALUES ($id,$o,$rule,$ver,$cat,$sev,$conf,$expl,$ev)", tx,
+                    ("$id", r.ScanId.ToString()), ("$o", i), ("$rule", d.RuleId), ("$ver", d.RuleVersion), ("$cat", d.Category), ("$sev", (int)d.Severity),
+                    ("$conf", d.Confidence.Value), ("$expl", d.Explanation), ("$ev", JsonSerializer.Serialize(evidence, InspectionJson.Default.ListStoredEvidence)));
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            foreach (var child in r.Children)
+            {
+                await Insert(child, r.ScanId).ConfigureAwait(false);
+            }
+        }
+
+        try
+        {
+            await Insert(result, null).ConfigureAwait(false);
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+            return Result.Success();
+        }
+        catch (SqliteException ex)
+        {
+            await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            return new Error("storage.inspection.write", $"Inspection result not stored: {ex.Message}");
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<InspectionSummary>> GetRecentAsync(int limit, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        return QueryAsync("SELECT * FROM inspections WHERE parent_scan_id IS NULL ORDER BY started_at DESC LIMIT $n", ("$n", limit), ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<InspectionSummary?> GetAsync(Guid scanId, CancellationToken ct) =>
+        (await QueryAsync("SELECT * FROM inspections WHERE scan_id = $n", ("$n", scanId.ToString()), ct).ConfigureAwait(false)) is [var first, ..] ? first : null;
+
+    private async Task<IReadOnlyList<InspectionSummary>> QueryAsync(string sql, (string, object?) arg, CancellationToken ct)
+    {
+        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
+        var rows = new List<InspectionSummary>();
+        await using (var cmd = Db.Command(c, sql, null, arg))
+        await using (var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
+        {
+            while (await r.ReadAsync(ct).ConfigureAwait(false))
+            {
+                rows.Add(new InspectionSummary(
+                    Guid.Parse(r.GetString(0)), r.IsDBNull(1) ? null : Guid.Parse(r.GetString(1)), r.GetString(2), Db.NullableString(r, 3),
+                    r.IsDBNull(5) ? null : r.GetInt64(5), r.GetString(6), (InspectionVerdict)r.GetInt32(7), r.IsDBNull(8) ? null : r.GetDouble(8), r.GetString(9),
+                    r.GetString(10), r.GetString(11), Db.ParseTime(r.GetString(12)), Db.ParseTime(r.GetString(13)), r.GetString(14), r.GetString(15), []));
+            }
+        }
+
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var detections = new List<StoredDetection>();
+            await using var cmd = Db.Command(c, "SELECT rule_id, rule_version, category, severity, confidence, explanation, evidence_json FROM inspection_detections WHERE scan_id = $id ORDER BY ordinal", null, ("$id", rows[i].ScanId.ToString()));
+            await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await r.ReadAsync(ct).ConfigureAwait(false))
+            {
+                detections.Add(new StoredDetection(r.GetString(0), r.GetInt32(1), r.GetString(2), (Severity)r.GetInt32(3), r.GetDouble(4), r.GetString(5), r.GetString(6)));
+            }
+
+            rows[i] = rows[i] with { Detections = detections };
+        }
+
+        return rows;
+    }
+}
+
+/// <summary>Evidence as stored.</summary>
+public sealed record StoredEvidence(string Kind, string Id, string? Note);
+
+/// <summary>Source-generated JSON for stored inspection details.</summary>
+[JsonSourceGenerationOptions(UseStringEnumConverter = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(IReadOnlyList<StageResult>))]
+[JsonSerializable(typeof(IReadOnlyList<Finding>))]
+[JsonSerializable(typeof(SignatureInfo))]
+[JsonSerializable(typeof(List<StoredEvidence>))]
+internal sealed partial class InspectionJson : JsonSerializerContext;

@@ -18,6 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\LUAV.Contracts\LUAV.Contracts.csproj" />
+    <ProjectReference Include="..\LUAV.Detection\LUAV.Detection.csproj" />
     <ProjectReference Include="..\LUAV.Sensor.Providers\LUAV.Sensor.Providers.csproj" />
     <ProjectReference Include="..\LUAV.Storage\LUAV.Storage.csproj" />
   </ItemGroup>

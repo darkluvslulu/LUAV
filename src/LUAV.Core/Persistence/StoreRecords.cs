@@ -59,3 +59,24 @@ public sealed record ScanHistoryEntry(
     int FilesFailed,
     int DetectionCount,
     int ErrorCount);
+/// <summary>A stored inspection as read back (detections and evidence included; stage and finding details as stored JSON).</summary>
+public sealed record InspectionSummary(
+    Guid ScanId,
+    Guid? ParentScanId,
+    string Path,
+    string? Sha256,
+    long? Size,
+    string Format,
+    LUAV.Domain.Inspection.InspectionVerdict Verdict,
+    double? Confidence,
+    string Reason,
+    string EngineVersion,
+    string RuleSetVersion,
+    DateTimeOffset StartedAt,
+    DateTimeOffset CompletedAt,
+    string StagesJson,
+    string FindingsJson,
+    IReadOnlyList<StoredDetection> Detections);
+
+/// <summary>A stored detection.</summary>
+public sealed record StoredDetection(string RuleId, int RuleVersion, string Category, Severity Severity, double Confidence, string Explanation, string EvidenceJson);

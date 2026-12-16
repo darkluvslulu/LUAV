@@ -38,4 +38,8 @@ public sealed record ScanResult(
     int FilesSkipped,
     int FilesFailed,
     IReadOnlyList<DetectionResult> Detections,
-    IReadOnlyList<Error> Errors);
+    IReadOnlyList<Error> Errors)
+{
+    /// <summary>Per-file inspection results (empty for results produced before M5 or when the path did not exist).</summary>
+    public IReadOnlyList<LUAV.Domain.Inspection.InspectionResult> Inspections { get; init; } = [];
+}

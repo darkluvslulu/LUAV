@@ -1,46 +1,25 @@
-using System.Buffers;
-using System.Security.Cryptography;
-
-using LUAV.Detection.Rules;
-using LUAV.Domain.Detection;
-using LUAV.Domain.Files;
+using LUAV.Detection.Inspection;
+using LUAV.Domain.Inspection;
 using LUAV.Domain.Results;
 using LUAV.Domain.Scanning;
 
 namespace LUAV.Detection.Scanning;
 
 /// <summary>
-/// On-demand scanner: hashes each file and evaluates content rules. Does not follow reparse points
-/// (junctions/symlinks), skips files above the request's size limit, and reports every skipped or
-/// failed file so a partial scan is never presented as clean.
+/// Scans a file or directory by inspecting each file with the static inspection engine (bounded concurrency through
+/// <see cref="InspectionService"/>). Reparse points are not followed during enumeration. The outcome is Completed only
+/// when every file was inspected to a definite verdict; any Failed, Incomplete or Unsupported file makes it
+/// CompletedWithErrors, so a partial scan is never reported as clean.
 /// </summary>
-public sealed class FileScanner
+public sealed class FileScanner(InspectionService inspection, TimeProvider time)
 {
-    /// <summary>Maximum bytes read into memory for content rules. Larger files are hashed but only the prefix is inspected.</summary>
-    public const int MaxRuleBytes = 1024 * 1024;
-
     private const int MaxErrors = 100;
-    private readonly IReadOnlyList<IContentRule> _rules;
-    private readonly TimeProvider _time;
-
-    /// <summary>Creates the scanner.</summary>
-    public FileScanner(IEnumerable<IContentRule> rules, TimeProvider time)
-    {
-        ArgumentNullException.ThrowIfNull(rules);
-        ArgumentNullException.ThrowIfNull(time);
-        _rules = [.. rules];
-        _time = time;
-    }
 
     /// <summary>Scans the request's path.</summary>
     public async Task<ScanResult> ScanAsync(ScanRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var started = _time.GetUtcNow();
-        var detections = new List<DetectionResult>();
-        var errors = new List<Error>();
-        int scanned = 0, skipped = 0, failed = 0;
-
+        var started = time.GetUtcNow();
         IEnumerable<string> files;
         if (File.Exists(request.Path))
         {
@@ -58,100 +37,76 @@ public sealed class FileScanner
         }
         else
         {
-            return new ScanResult(request.Id, ScanOutcome.Failed, started, _time.GetUtcNow(), 0, 0, 0, [], [new Error("scan.path.not_found", "Path does not exist.")]);
+            return new ScanResult(request.Id, ScanOutcome.Failed, started, time.GetUtcNow(), 0, 0, 0, [], [new Error("scan.path.not_found", "Path does not exist.")]);
         }
 
+        var inspections = new List<InspectionResult>();
+        var errors = new List<Error>();
+        int scanned = 0, skipped = 0, failed = 0;
+        var gate = new Lock();
         try
         {
-            foreach (var path in files)
+            await Parallel.ForEachAsync(files, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct }, async (path, token) =>
             {
-                ct.ThrowIfCancellationRequested();
-                var outcome = await ScanFileAsync(path, request.MaxFileSize, detections, ct).ConfigureAwait(false);
-                switch (outcome)
+                long size;
+                try
                 {
-                    case { IsSuccess: true, Value: true }:
-                        scanned++;
-                        break;
-                    case { IsSuccess: true, Value: false }:
-                        skipped++;
-                        break;
-                    default:
-                        failed++;
-                        if (errors.Count < MaxErrors)
-                        {
-                            errors.Add(outcome.Error!);
-                        }
-
-                        break;
+                    size = new FileInfo(path).Length;
                 }
-            }
+                catch (IOException)
+                {
+                    size = 0;
+                }
+
+                if (size > request.MaxFileSize)
+                {
+                    lock (gate)
+                    {
+                        skipped++;
+                        AddError(errors, new Error("scan.file.too_large", $"{Path.GetFileName(path)}: {size} bytes exceeds the scan limit of {request.MaxFileSize}."));
+                    }
+
+                    return;
+                }
+
+                var r = await inspection.InspectAsync(path, token).ConfigureAwait(false);
+                lock (gate)
+                {
+                    inspections.Add(r);
+                    switch (r.Verdict)
+                    {
+                        case InspectionVerdict.Failed:
+                            failed++;
+                            AddError(errors, new Error("scan.file.failed", $"{Path.GetFileName(path)}: {r.Reason}"));
+                            break;
+                        case InspectionVerdict.Incomplete or InspectionVerdict.Unsupported:
+                            scanned++;
+                            AddError(errors, new Error($"scan.file.{r.Verdict.ToString().ToLowerInvariant()}", $"{Path.GetFileName(path)}: {r.Reason}"));
+                            break;
+                        default:
+                            scanned++;
+                            break;
+                    }
+                }
+            }).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            return new ScanResult(request.Id, ScanOutcome.Cancelled, started, _time.GetUtcNow(), scanned, skipped, failed, detections, errors);
+            return Build(request, ScanOutcome.Cancelled, started, scanned, skipped, failed, inspections, errors);
         }
 
-        var result = failed > 0 || skipped > 0 ? ScanOutcome.CompletedWithErrors : ScanOutcome.Completed;
-        return new ScanResult(request.Id, result, started, _time.GetUtcNow(), scanned, skipped, failed, detections, errors);
+        var incomplete = failed > 0 || skipped > 0 || inspections.Any(i => i.Verdict is InspectionVerdict.Incomplete or InspectionVerdict.Unsupported);
+        return Build(request, incomplete ? ScanOutcome.CompletedWithErrors : ScanOutcome.Completed, started, scanned, skipped, failed, inspections, errors);
     }
 
-    /// <summary>Returns true if scanned, false if skipped by policy, or an error.</summary>
-    private async Task<Result<bool>> ScanFileAsync(string path, long maxSize, List<DetectionResult> detections, CancellationToken ct)
+    private ScanResult Build(ScanRequest request, ScanOutcome outcome, DateTimeOffset started, int scanned, int skipped, int failed, List<InspectionResult> inspections, List<Error> errors) =>
+        new(request.Id, outcome, started, time.GetUtcNow(), scanned, skipped, failed, [.. inspections.SelectMany(i => i.Detections)], errors) { Inspections = inspections };
+
+    private static void AddError(List<Error> errors, Error e)
     {
-        try
+        if (errors.Count < MaxErrors)
         {
-            var options = new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.Read, Share = FileShare.ReadWrite | FileShare.Delete, Options = FileOptions.SequentialScan };
-            await using var stream = new FileStream(path, options);
-            if (stream.Length > maxSize)
-            {
-                return false;
-            }
-
-            var prefixLength = (int)Math.Min(stream.Length, MaxRuleBytes);
-            var buffer = ArrayPool<byte>.Shared.Rent(Math.Max(prefixLength, 1));
-            try
-            {
-                await stream.ReadExactlyAsync(buffer.AsMemory(0, prefixLength), ct).ConfigureAwait(false);
-                using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                sha.AppendData(buffer, 0, prefixLength);
-                var chunk = ArrayPool<byte>.Shared.Rent(81920);
-                try
-                {
-                    int read;
-                    while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
-                    {
-                        sha.AppendData(chunk, 0, read);
-                    }
-                }
-                finally
-                {
-                    ArrayPool<byte>.Shared.Return(chunk);
-                }
-
-                var identity = FileIdentity.Create(path, stream.Length, Convert.ToHexStringLower(sha.GetHashAndReset()));
-                if (!identity.IsSuccess)
-                {
-                    return identity.Error!;
-                }
-
-                foreach (var rule in _rules)
-                {
-                    if (rule.Evaluate(identity.Value, buffer.AsSpan(0, prefixLength)) is { } d)
-                    {
-                        detections.Add(d);
-                    }
-                }
-
-                return true;
-            }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(buffer);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return new Error("scan.file.unreadable", $"{Path.GetFileName(path)}: {ex.GetType().Name}");
+            errors.Add(e);
         }
     }
 }

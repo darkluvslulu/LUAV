@@ -115,3 +115,23 @@ delivered, dropped, provider-lost, rejected, filtered, final state, clean-stop t
   `Unavailable`. A sensor claiming to run without administrator rights fails the cycle.
 - `--no-telemetry` skips the stage; `--telemetry-seconds <n>` sets its length (default 20).
 - `LUAV.Foundry telemetry` runs only this stage and writes `.foundry/runs/telemetry-*/result.json`.
+
+## Inspection stage (ADR-0020)
+
+After the telemetry stage, the cycle runs `LUAV.Probe inspect-fixtures` and records the result as `inspection` in the
+cycle record, with `inspection.json` under `runs/<id>/inspection`. Every fixture is harmless: generated PEs (clean,
+anomalous, malformed), a tampered copy of a signed binary, 25 signed System32 executables inspected read-only (false
+positives), EICAR in memory only, a local known-hash marker, YARA-X marker match, non-match and broken-rule rejection,
+an archive entry limit, a compression-ratio bomb, a missing file, and a file modified mid-inspection.
+
+* Recorded: engine version, rule-set version, expected and actual outcome per fixture, false positives, missed
+  detections, inspection failures, rule-load failures, SHA-256/512 and YARA-X throughput, PE inspect and signature
+  latency, cancellation latency, peak working set and CPU time of the probe.
+* A verified fixture with the wrong outcome, a false positive or a missed detection fails the cycle. YARA-X fixtures
+  without `third_party/yara-x/yara_x_capi.dll` are `NotVerified`: they do not fail the cycle and are never counted as
+  passed.
+* Regression gates: `inspection.pe_inspect_ms` (×2.0, floor 5 ms) and `inspection.cancel_ms` (×3.0, floor 100 ms).
+  Both absorb disk-cache and timer jitter. Throughput is recorded but not gated (higher is better; the detector models
+  lower-is-better only).
+* These numbers describe this fixture set on this machine. They are **not** real-world detection accuracy.
+* `--no-inspection` skips the stage.

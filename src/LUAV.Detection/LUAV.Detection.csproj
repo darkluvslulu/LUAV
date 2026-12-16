@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- YARA-X C API binding (Yara/YaraX.cs): source-generated P/Invoke with function-pointer callbacks. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\LUAV.Core\LUAV.Core.csproj" />
   </ItemGroup>

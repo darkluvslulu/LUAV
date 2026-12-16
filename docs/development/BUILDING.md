@@ -1,3 +1,18 @@
+| Static inspection fixtures | `dotnet run -c Release --project tools/LUAV.Probe -- inspect-fixtures --yara-lib third_party/yara-x/yara_x_capi.dll --yara-rules rules/yara` | Harmless fixtures through the real engine; no elevation needed. Without `--yara-lib`, YARA-X fixtures are reported not verified. |
+
+## YARA-X native library (optional, not committed)
+
+LUAV uses the official YARA-X C API (ADR-0020). Install it once per machine; CI runs without it and reports YARA-X
+as not verified.
+
+1. Download `yara-x-capi-v1.25.0-x86_64-pc-windows-msvc.zip` (21,177,003 bytes) from
+   <https://github.com/VirusTotal/yara-x/releases/tag/v1.25.0>.
+2. Verify: `(Get-FileHash .\yara-x-capi-v1.25.0-x86_64-pc-windows-msvc.zip -Algorithm SHA256).Hash` must equal
+   `62A4072FFEA85875F3DF15A7C7DCA1A115B4BC4DB0FD54896E11BD8EFA6881C1`. Do not use it if it differs.
+3. Extract only `yara_x_capi.dll` to `third_party\yara-x\` (git-ignored). Expected DLL SHA-256:
+   `0AF2B63697279E8CC49CD79541D8FB2709AFFCB07304F6097021D5392BDBF6B3`. The DLL is not Authenticode-signed upstream.
+4. Service: set `Luav:Inspection:YaraLibraryPath` and `Luav:Inspection:YaraRulesDirectory` (reviewed `.yar` files
+   only). Unset, the `static-inspection` health component reports YARA-X as not available.
 # Building and verifying LUAV
 
 Requires the .NET 10 SDK (pinned by `global.json`). Windows 11 x64.

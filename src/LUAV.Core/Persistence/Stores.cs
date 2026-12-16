@@ -59,3 +59,15 @@ public interface ISettingsStore
     /// <summary>Sets a value. Keys are validated.</summary>
     Task<Result> SetAsync(string key, string value, CancellationToken ct);
 }
+/// <summary>Persisted static inspection results.</summary>
+public interface IInspectionStore
+{
+    /// <summary>Stores a result and its archive members in one transaction.</summary>
+    Task<Result> AddAsync(LUAV.Domain.Inspection.InspectionResult result, CancellationToken ct);
+
+    /// <summary>Most recent top-level inspections.</summary>
+    Task<IReadOnlyList<InspectionSummary>> GetRecentAsync(int limit, CancellationToken ct);
+
+    /// <summary>One inspection by id (top-level or member).</summary>
+    Task<InspectionSummary?> GetAsync(Guid scanId, CancellationToken ct);
+}
